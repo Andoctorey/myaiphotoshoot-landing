@@ -151,6 +151,7 @@
     "exploreMore": "Explorar más fotos",
     "loadMore": "Mostrar más",
     "loading": "Cargando...",
+    "empty": "Por ahora no hay fotos públicas para mostrar.",
     "error": "No se pudieron cargar las imágenes de la galería. Inténtalo de nuevo más tarde.",
     "tryAgain": "Intentar de nuevo",
     "sortAriaLabel": "Ordenar la galería pública",

@@ -151,6 +151,7 @@
     "exploreMore": "Weitere Fotos entdecken",
     "loadMore": "Mehr anzeigen",
     "loading": "Wird geladen...",
+    "empty": "Zurzeit sind keine öffentlichen Fotos verfügbar.",
     "error": "Galeriebilder konnten nicht geladen werden. Bitte versuchen Sie es später erneut.",
     "tryAgain": "Erneut versuchen",
     "sortAriaLabel": "Öffentliche Galerie sortieren",

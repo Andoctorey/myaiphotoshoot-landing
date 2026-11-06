@@ -121,6 +121,7 @@ test('homepage translations include active labels and omit retired copy', async 
   assert.ok(locales.length > 0, 'no locale message directories were found');
   for (const locale of locales) {
     const messages = JSON.parse(await readProjectFile(`messages/${locale}/index.json`));
+    assert.match(messages.gallery?.empty ?? '', /\S/, `${locale} is missing gallery.empty`);
     assert.equal(
       Object.hasOwn(messages, 'features'),
       false,

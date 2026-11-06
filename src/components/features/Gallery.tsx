@@ -149,6 +149,7 @@ export default function Gallery({ preview = false }: { preview?: boolean }) {
     );
   }
 
+  const isEmpty = galleryItems.length === 0 && !hasMore;
   return (
     <div className={preview ? 'mt-6' : ''} aria-label={t('seoHeading')}>
 
@@ -178,7 +179,14 @@ export default function Gallery({ preview = false }: { preview?: boolean }) {
         </header>
       )}
 
-      <div className={preview ? '-mx-4 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:overflow-visible lg:px-0 lg:pb-0' : ''}>
+      <p role="status" className="text-center text-gray-600 dark:text-gray-300">
+        {isEmpty ? t('empty') : null}
+      </p>
+
+      <div
+        hidden={isEmpty}
+        className={preview ? '-mx-4 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:overflow-visible lg:px-0 lg:pb-0' : ''}
+      >
         <ul
           className={preview
             ? 'flex w-max snap-x snap-mandatory gap-4 lg:grid lg:w-full lg:grid-cols-5'

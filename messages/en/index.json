@@ -151,6 +151,7 @@
     "exploreMore": "Explore more photos",
     "loadMore": "Show More",
     "loading": "Loading...",
+    "empty": "No public photos to show right now.",
     "error": "Could not load gallery images. Please try again later.",
     "tryAgain": "Try again",
     "sortAriaLabel": "Sort public gallery",

@@ -151,6 +151,7 @@
     "exploreMore": "探索更多照片",
     "loadMore": "查看更多",
     "loading": "加载中...",
+    "empty": "暂无可显示的公开照片。",
     "error": "无法加载图库图片。请稍后重试。",
     "tryAgain": "重试",
     "sortAriaLabel": "公共图库排序",
