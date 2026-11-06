@@ -16,7 +16,7 @@ import SiteShell from '@/components/layout/SiteShell';
 export default async function Home() {
   const locale = 'en';
 
-  const { initialGallery, initialGallerySession, initialBlog, initialUseCases } = await fetchHomeData(locale);
+  const { initialBlog, initialUseCases } = await fetchHomeData(locale);
   const messages = await loadMessages(locale);
 
   return (
@@ -25,8 +25,6 @@ export default async function Home() {
       <SiteShell locale={locale}>
         <HomeContent
           locale={locale}
-          initialGallery={initialGallery}
-          initialGallerySession={initialGallerySession}
           initialBlog={initialBlog}
           initialUseCases={initialUseCases}
         />

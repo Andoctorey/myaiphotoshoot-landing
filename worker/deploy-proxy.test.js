@@ -104,32 +104,87 @@ test('rejects an Access user outside the deploy email allowlist', async () => {
   assert.equal(response.status, 403);
 });
 
-test('triggers deployment after validating the Access token and email', async () => {
+test('rejects cross-origin form posts and missing origins before calling any upstream', async () => {
   const token = await accessToken();
-  const calls = [];
-  globalThis.fetch = async (url, init = {}) => {
-    calls.push({ url, init });
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error('Unexpected fetch'); };
+  for (const origin of [null, 'https://other.myaiphotoshoot.com', 'null']) {
+    const request = new Request('https://admin.myaiphotoshoot.com/api/deploy', {
+      method: 'POST',
+      headers: {
+        'Cf-Access-Jwt-Assertion': token,
+        ...(origin ? { Origin: origin } : {}),
+      },
+      body: new URLSearchParams({ reason: 'Deploy' }),
+    });
+    assert.equal((await worker.fetch(request, baseEnv)).status, 403);
+  }
+  assert.equal(calls, 0);
+});
 
+test('repeated publications use fresh hook URLs and dispatch their own deployment IDs', async () => {
+  const token = await accessToken();
+  const hookUrls = [];
+  const dispatches = [];
+  const ids = [crypto.randomUUID(), crypto.randomUUID()];
+  const env = { ...baseEnv, GITHUB_ACTIONS_TRIGGER_TOKEN: 'workflow-test-token' };
+  globalThis.fetch = async (url, init = {}) => {
     if (url === `${teamDomain}/cdn-cgi/access/certs`) {
       return Response.json({ keys: [publicJwk] });
     }
-
-    if (url === baseEnv.DEPLOY_WEBHOOK_URL) {
-      return new Response(null, { status: 200 });
+    if (url instanceof URL && url.origin + url.pathname === env.DEPLOY_WEBHOOK_URL) {
+      assert.equal(init.method, 'POST');
+      assert.equal(init.headers['Cache-Control'], 'no-store');
+      assert.ok(url.searchParams.get('attempt'));
+      hookUrls.push(url.href);
+      return Response.json({ success: true, result: { id: ids[hookUrls.length - 1] } });
     }
-
+    if (String(url).endsWith('/workflows/submit-sitemap.yml/dispatches')) {
+      dispatches.push(JSON.parse(init.body));
+      return new Response(null, { status: dispatches.length === 1 ? 204 : 200 });
+    }
     throw new Error(`Unexpected fetch URL: ${url}`);
   };
 
-  const response = await worker.fetch(deployRequest(token, 'Publish article'), baseEnv, {});
-  const result = await response.json();
+  for (const id of ids) {
+    const response = await worker.fetch(deployRequest(token, 'Publish article'), env);
+    const result = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal(result.success, true);
+    assert.equal(result.reason, 'Publish article');
+    assert.equal(result.searchUpdates.triggered, true);
+    assert.deepEqual(dispatches.at(-1), { ref: 'main', inputs: { deployment_id: id } });
+  }
+  assert.equal(new Set(hookUrls).size, 2);
+});
 
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get('Cache-Control'), 'no-store');
-  assert.equal(result.success, true);
-  assert.equal(result.reason, 'Publish article');
-  assert.equal(calls.length, 2);
-  assert.equal(calls[1].url, baseEnv.DEPLOY_WEBHOOK_URL);
+test('hook rejection and accepted rebuilds without IDs never dispatch a search workflow', async () => {
+  const token = await accessToken();
+  const env = { ...baseEnv, GITHUB_ACTIONS_TRIGGER_TOKEN: 'workflow-test-token' };
+  for (const [hookResponse, status] of [
+    [new Response(null, { status: 304 }), 502],
+    [Response.json({ success: false }), 502],
+    [Response.json({ success: true }), 200],
+    [new Response(null, { status: 202 }), 200],
+  ]) {
+    let hookCalls = 0;
+    globalThis.fetch = async (url) => {
+      if (url === `${teamDomain}/cdn-cgi/access/certs`) return Response.json({ keys: [publicJwk] });
+      assert.ok(url instanceof URL && url.origin + url.pathname === env.DEPLOY_WEBHOOK_URL);
+      hookCalls++;
+      return hookResponse;
+    };
+    const response = await worker.fetch(deployRequest(token), env);
+    assert.equal(response.status, status);
+    assert.equal(hookCalls, 1);
+    if (status === 200) {
+      const result = await response.json();
+      assert.equal(result.success, true);
+      assert.equal(result.searchUpdates.triggered, false);
+      assert.match(result.message, /Search updates skipped/);
+    }
+  }
 });
 
 test('rejects methods other than POST before authentication', async () => {
@@ -196,6 +251,7 @@ function base64Url(bytes) {
 function deployRequest(token, reason = 'Test deploy') {
   const headers = {
     'Content-Type': 'application/json',
+    Origin: 'https://admin.myaiphotoshoot.com',
   };
   if (token) {
     headers['Cf-Access-Jwt-Assertion'] = token;

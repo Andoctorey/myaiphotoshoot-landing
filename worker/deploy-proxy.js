@@ -15,6 +15,9 @@ const deployProxy = {
     if (request.method !== 'POST') {
       return response('Method not allowed', 405);
     }
+    if (request.headers.get('Origin') !== new URL(request.url).origin) {
+      return response('Same-origin request required', 403);
+    }
 
     try {
       const authorization = await authorizeRequest(request, env);
@@ -45,10 +48,14 @@ const deployProxy = {
       console.log(`Triggering deployment for user ${authorization.user.id}: ${deploymentReason}`);
 
       // Forward the request to Cloudflare Pages webhook
-      const webhookResponse = await fetch(deployWebhookUrl, {
+      const hookUrl = new URL(deployWebhookUrl);
+      // Repeated POSTs to identical Pages hook URLs can return a cached 304.
+      hookUrl.searchParams.set('attempt', crypto.randomUUID());
+      const webhookResponse = await fetch(hookUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
         },
         body: JSON.stringify({
           reason: deploymentReason,
@@ -57,24 +64,29 @@ const deployProxy = {
       });
 
       if (!webhookResponse.ok) {
-        const errorText = await webhookResponse.text();
-        console.error('Webhook request failed:', webhookResponse.status, errorText);
-        
-        return response(
-          `Deployment failed: ${webhookResponse.status} ${webhookResponse.statusText}`,
-          webhookResponse.status
-        );
+        console.error('Pages deploy hook failed', { status: webhookResponse.status });
+        return response(`Deployment failed: Pages returned HTTP ${webhookResponse.status}.`, 502);
       }
 
-      const searchUpdates = await triggerSearchUpdatesWorkflow(env);
+      const hookResult = await webhookResponse.json().catch((error) => {
+        console.warn('Pages accepted the hook but returned no readable deployment details', { status: webhookResponse.status, error });
+        return null;
+      });
+      if (hookResult?.success === false) {
+        console.error('Pages rejected the deploy hook', { status: webhookResponse.status });
+        return response('Pages rejected the deploy hook.', 502);
+      }
+      const searchUpdates = await triggerSearchUpdatesWorkflow(env, hookResult?.result?.id);
       if (searchUpdates.enabled && !searchUpdates.triggered) {
-        console.warn('Search update workflow dispatch failed:', searchUpdates.message);
+        console.warn('Search updates were not dispatched:', searchUpdates.message);
       }
 
       // Success response
       return response(JSON.stringify({
         success: true,
-        message: 'Deployment triggered successfully',
+        message: searchUpdates.enabled && !searchUpdates.triggered
+          ? `Pages accepted the deployment request. ${searchUpdates.message}`
+          : 'Pages accepted the deployment request.',
         reason: deploymentReason,
         searchUpdates,
         timestamp: new Date().toISOString(),
@@ -270,13 +282,20 @@ function response(body, status, contentType = 'text/plain') {
   });
 }
 
-async function triggerSearchUpdatesWorkflow(env) {
+async function triggerSearchUpdatesWorkflow(env, deploymentId) {
   const token = env.GITHUB_ACTIONS_TRIGGER_TOKEN;
   if (!token) {
     return {
       enabled: false,
       triggered: false,
       message: 'GitHub workflow trigger is not configured (missing GITHUB_ACTIONS_TRIGGER_TOKEN)'
+    };
+  }
+  if (typeof deploymentId !== 'string' || !deploymentId.trim()) {
+    return {
+      enabled: true,
+      triggered: false,
+      message: 'Search updates skipped because Pages returned no deployment ID.',
     };
   }
 
@@ -297,10 +316,10 @@ async function triggerSearchUpdatesWorkflow(env) {
         'Content-Type': 'application/json',
         'User-Agent': 'myaiphotoshoot-deploy-proxy',
       },
-      body: JSON.stringify({ ref }),
+      body: JSON.stringify({ ref, inputs: { deployment_id: deploymentId } }),
     });
 
-    if (response.status === 204) {
+    if (response.ok) {
       return {
         enabled: true,
         triggered: true,

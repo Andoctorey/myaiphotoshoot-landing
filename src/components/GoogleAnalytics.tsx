@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { captureCurrentAttribution } from '@/lib/analytics';
+import { captureCurrentAttribution, prepareWebAppLinksOnInteraction } from '@/lib/analytics';
 import { prepareLandingHandoff } from '@/lib/landing-handoff';
 
 const CONSENT_REGION = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'EL', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GB'];
@@ -14,6 +14,7 @@ interface GoogleAnalyticsProps {
 export default function GoogleAnalytics({ measurementId }: GoogleAnalyticsProps) {
   useEffect(() => {
     captureCurrentAttribution();
+    const removeWebAppLinkListeners = prepareWebAppLinksOnInteraction(document);
     window.dataLayer = window.dataLayer || [];
     window.gtag = function gtag() {
       // Google tag requires the native arguments object rather than a rest-parameter array.
@@ -64,6 +65,7 @@ export default function GoogleAnalytics({ measurementId }: GoogleAnalyticsProps)
     prepareHandoff();
     window.addEventListener('consent-choice-changed', prepareHandoff);
     return () => {
+      removeWebAppLinkListeners();
       analyticsScript?.removeEventListener('load', prepareHandoff);
       window.removeEventListener('consent-choice-changed', prepareHandoff);
     };

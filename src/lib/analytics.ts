@@ -1,5 +1,5 @@
 import { LANDING_HANDOFF_PARAMETER, readLandingHandoff } from './landing-handoff';
-import { androidInstallSelection } from './app-links';
+import { androidInstallSelection, WEB_APP_URL } from './app-links';
 
 // Google Analytics configuration
 export const GA_MEASUREMENT_ID = 'G-0T00P896RF';
@@ -21,6 +21,10 @@ const ATTRIBUTION_PARAMETERS = [
   'msclkid',
 ] as const;
 const ATTRIBUTION_STORAGE_KEY = 'landing_attribution';
+
+function isWebAppRoot(url: URL | HTMLAnchorElement): boolean {
+  return url.origin === WEB_APP_URL && url.pathname === '/';
+}
 
 const readStoredAttribution = (): URLSearchParams => {
   try {
@@ -67,6 +71,12 @@ export const withCurrentAttribution = (destination: string): string => {
     const current = new URLSearchParams(window.location.search);
     const attribution = readStoredAttribution();
     copyAttributionParameters(current, attribution);
+    if (isWebAppRoot(url) && ATTRIBUTION_PARAMETERS.some((name) => attribution.get(name))) {
+      // A previously decorated CTA can belong to an earlier campaign using different click IDs.
+      for (const name of ATTRIBUTION_PARAMETERS) {
+        if (!attribution.get(name)) url.searchParams.delete(name);
+      }
+    }
     copyAttributionParameters(attribution, url.searchParams);
     const firstParty = url.protocol === 'https:' &&
       ['myaiphotoshoot.com', 'www.myaiphotoshoot.com', 'app.myaiphotoshoot.com'].includes(url.hostname);
@@ -110,6 +120,24 @@ export const withCurrentAttribution = (destination: string): string => {
     return destination;
   }
 };
+
+export function prepareWebAppLinksOnInteraction(document: Document): () => void {
+  const prepare = (event: Event) => {
+    const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
+    if (!anchor || !isWebAppRoot(anchor)) return;
+
+    // Read the current selection on the gesture. A preset assignment or mask gender may have changed.
+    const attributed = withCurrentAttribution(anchor.href);
+    if (anchor.href !== attributed) anchor.href = attributed;
+  };
+
+  // Use capture so native navigation, new tabs and the context menu all see the decorated URL.
+  const events = ['click', 'auxclick', 'pointerdown', 'contextmenu'];
+  for (const event of events) document.addEventListener(event, prepare, true);
+  return () => {
+    for (const event of events) document.removeEventListener(event, prepare, true);
+  };
+}
 
 // Utility function to track events
 export const trackEvent = (action: string, category: string, label?: string, value?: number) => {

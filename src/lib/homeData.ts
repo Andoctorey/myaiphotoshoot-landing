@@ -5,12 +5,9 @@ import {
   localizeBlogListItemSlugs,
   type BlogListEntry,
 } from '@/lib/blog-static-params';
-import type { HomepageGalleryItem, GalleryRandomSession } from '@/types/gallery';
 import type { BlogListItem } from '@/types/blog';
 
 export type HomeData = {
-  initialGallery: HomepageGalleryItem[];
-  initialGallerySession: GalleryRandomSession;
   initialBlog: BlogListItem[];
   initialUseCases: Array<{ slug: string; title: string; featured_image_urls?: string[] }>;
 };
@@ -30,14 +27,6 @@ async function loadHomeSection<T>(
 }
 
 export async function fetchHomeData(locale: string): Promise<HomeData> {
-  const initialGallerySession = {
-    seed: crypto.randomUUID(),
-    asOf: new Date().toISOString(),
-  };
-  // The static export must not embed photos that can later become ineligible.
-  // Gallery.tsx loads the current platform-filtered page after hydration.
-  const initialGallery: HomepageGalleryItem[] = [];
-
   const [blogCards, initialUseCases, blogArchive] = await Promise.all([
     loadHomeSection<BlogListItem[]>('blog cards', locale, async () => {
       const response = await fetch(
@@ -133,5 +122,5 @@ export async function fetchHomeData(locale: string): Promise<HomeData> {
     blogCards,
   );
 
-  return { initialGallery, initialGallerySession, initialBlog, initialUseCases };
+  return { initialBlog, initialUseCases };
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HomepageGalleryItem, GalleryRandomSession } from '@/types/gallery';
 import { env } from '@/lib/env';
 import { toHomepageGalleryItem } from '@/lib/homepage-gallery';
@@ -8,8 +8,6 @@ import { useLocale, useTranslations } from '@/lib/utils';
 import PhotoCard from '@/components/features/PhotoCard';
 
 const PAGE_SIZE = 20;
-const INITIAL_VISIBLE_COUNT = 20;
-const LOAD_MORE_COUNT = 20;
 const HOME_PREVIEW_COUNT = 10;
 
 type GallerySort = 'popular' | 'new' | 'random';
@@ -31,7 +29,7 @@ function mergeUniqueItems(
 
 function createRandomSession(): GalleryRandomSession {
   return {
-    seed: crypto.randomUUID(),
+    seed: Math.random().toString(36),
     asOf: new Date().toISOString(),
   };
 }
@@ -61,46 +59,31 @@ function buildGalleryItemAppHref(item: HomepageGalleryItem, locale: string): str
   return `/photo/${encodeURIComponent(item.id)}/?lang=${encodeURIComponent(locale)}`;
 }
 
-export default function Gallery({
-  initialItems = [],
-  initialRandomSession,
-  preview = false,
-}: {
-  initialItems?: HomepageGalleryItem[];
-  initialRandomSession?: GalleryRandomSession;
-  preview?: boolean;
-}) {
+export default function Gallery({ preview = false }: { preview?: boolean }) {
   const t = useTranslations('gallery');
   const locale = useLocale();
-  const [sort, setSort] = useState<GallerySort>(preview ? 'random' : 'popular');
-  const [randomSession, setRandomSession] = useState<GalleryRandomSession | null>(
-    () => preview ? initialRandomSession ?? createRandomSession() : null
-  );
-  const [galleryItems, setGalleryItems] = useState<HomepageGalleryItem[]>(initialItems);
+  const initialSort = preview ? 'random' : 'popular';
+  const [sort, setSort] = useState<GallerySort>(initialSort);
+  const randomSessionRef = useRef<GalleryRandomSession | null>(null);
+  const [galleryItems, setGalleryItems] = useState<HomepageGalleryItem[]>([]);
   const pageSize = preview ? HOME_PREVIEW_COUNT : PAGE_SIZE;
-  const [visibleCount, setVisibleCount] = useState(preview ? HOME_PREVIEW_COUNT : INITIAL_VISIBLE_COUNT);
-  const [nextPage, setNextPage] = useState(initialItems.length > 0 ? 2 : 1);
-  const [hasMore, setHasMore] = useState(initialItems.length === 0 || initialItems.length >= PAGE_SIZE);
+  const [nextPage, setNextPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const initialFetchAttemptedRef = useRef(false);
+  const [hasError, setHasError] = useState(false);
   const isLoadingRef = useRef(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
-  const fetchPage = useCallback(async (
-    pageNumber: number,
-    mode: 'append' | 'replace',
-    requestedSort: GallerySort,
-    requestedRandomSession: GalleryRandomSession | null,
-  ) => {
+  const fetchPage = useCallback(async (pageNumber: number, requestedSort: GallerySort) => {
     if (isLoadingRef.current) return;
 
     isLoadingRef.current = true;
     setIsLoading(true);
-    setError(null);
+    setHasError(false);
 
     try {
-      const response = await fetch(buildGalleryUrl(pageNumber, requestedSort, requestedRandomSession, pageSize));
+      if (requestedSort === 'random') randomSessionRef.current ??= createRandomSession();
+      const response = await fetch(buildGalleryUrl(pageNumber, requestedSort, randomSessionRef.current, pageSize));
       if (!response.ok) {
         throw new Error(`${response.status} ${response.statusText}`.trim());
       }
@@ -112,78 +95,51 @@ export default function Gallery({
       const newItems = data.map(toHomepageGalleryItem);
 
       setGalleryItems((currentItems) => (
-        mode === 'replace' ? newItems : mergeUniqueItems(currentItems, newItems)
+        pageNumber === 1 ? newItems : mergeUniqueItems(currentItems, newItems)
       ));
       setHasMore(newItems.length >= pageSize);
       setNextPage(pageNumber + 1);
     } catch (fetchError) {
       console.error('Error fetching gallery items:', fetchError);
-      setError(t('error'));
+      setHasError(true);
     } finally {
       isLoadingRef.current = false;
       setIsLoading(false);
     }
-  }, [pageSize, t]);
+  }, [pageSize]);
 
   useEffect(() => {
-    if (
-      initialItems.length === 0
-      && galleryItems.length === 0
-      && !isLoading
-      && !error
-      && !initialFetchAttemptedRef.current
-    ) {
-      initialFetchAttemptedRef.current = true;
-      void fetchPage(1, 'replace', sort, randomSession);
-    }
-  }, [error, fetchPage, galleryItems.length, initialItems.length, isLoading, randomSession, sort]);
-
-  const loadMore = useCallback(async () => {
-    const nextVisibleCount = visibleCount + LOAD_MORE_COUNT;
-
-    if (galleryItems.length < nextVisibleCount && hasMore) {
-      await fetchPage(nextPage, 'append', sort, randomSession);
-    }
-
-    setVisibleCount(nextVisibleCount);
-  }, [fetchPage, galleryItems.length, hasMore, nextPage, randomSession, sort, visibleCount]);
+    void fetchPage(1, initialSort);
+  }, [fetchPage, initialSort]);
 
   useEffect(() => {
-    if (preview || !hasMore || isLoading || error || !sentinelRef.current
+    if (preview || !hasMore || isLoading || hasError || !sentinelRef.current
       || typeof IntersectionObserver === 'undefined') return;
 
     const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) void loadMore();
+      if (entries.some((entry) => entry.isIntersecting)) void fetchPage(nextPage, sort);
     }, { rootMargin: '400px' });
     observer.observe(sentinelRef.current);
     return () => observer.disconnect();
-  }, [error, hasMore, isLoading, loadMore, preview]);
+  }, [fetchPage, hasError, hasMore, isLoading, nextPage, preview, sort]);
 
   const selectSort = (nextSort: GallerySort) => {
-    if (nextSort === sort && nextSort !== 'random') return;
+    if (isLoadingRef.current || (nextSort === sort && nextSort !== 'random')) return;
 
-    const nextRandomSession = nextSort === 'random' ? createRandomSession() : null;
+    randomSessionRef.current = null;
     setSort(nextSort);
-    setRandomSession(nextRandomSession);
     setGalleryItems([]);
-    setVisibleCount(INITIAL_VISIBLE_COUNT);
     setNextPage(1);
     setHasMore(true);
-    void fetchPage(1, 'replace', nextSort, nextRandomSession);
+    void fetchPage(1, nextSort);
   };
 
-  const displayedItems = useMemo(
-    () => galleryItems.slice(0, visibleCount),
-    [galleryItems, visibleCount]
-  );
-  const canLoadMore = hasMore || galleryItems.length > visibleCount;
-
-  if (error && galleryItems.length === 0) {
+  if (hasError && galleryItems.length === 0) {
     return (
       <div className="mt-12 rounded-lg bg-error-container p-8 text-center" role="alert" aria-live="polite">
-        <p className="text-on-error-container">{error}</p>
+        <p className="text-on-error-container">{t('error')}</p>
         <button
-          onClick={() => void fetchPage(1, 'replace', sort, randomSession)}
+          onClick={() => void fetchPage(1, sort)}
           className="mt-4 rounded-lg bg-primary px-4 py-2 text-on-primary transition hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 dark:focus:ring-offset-gray-900"
           aria-label={t('tryAgain')}
         >
@@ -229,7 +185,7 @@ export default function Gallery({
             : 'grid grid-cols-2 gap-px min-[830px]:grid-cols-3 min-[1100px]:grid-cols-4'}
           aria-label={t('ariaLabel')}
         >
-          {galleryItems.length === 0 ? (
+          {galleryItems.length === 0 && hasMore ? (
             Array.from({ length: preview ? HOME_PREVIEW_COUNT : 10 }).map((_, index) => (
               <li
                 key={`placeholder-${index}`}
@@ -239,7 +195,7 @@ export default function Gallery({
               </li>
             ))
           ) : (
-            displayedItems.map((item) => {
+            galleryItems.map((item) => {
               return (
                 <li
                   key={item.id}
@@ -279,19 +235,19 @@ export default function Gallery({
         </ul>
       </div>
 
-      {error && galleryItems.length > 0 && (
+      {hasError && galleryItems.length > 0 && (
         <div className="mt-4 rounded-lg bg-error-container p-3 text-center" role="alert" aria-live="polite">
-          <p className="text-sm text-on-error-container">{error}</p>
+          <p className="text-sm text-on-error-container">{t('error')}</p>
         </div>
       )}
 
-      {!preview && galleryItems.length > 0 && canLoadMore && (
+      {!preview && galleryItems.length > 0 && hasMore && (
         <div ref={sentinelRef} className="mt-8 flex flex-col items-center gap-3">
           <p aria-live="polite" className="sr-only">
             {isLoading ? t('loading') : ''}
           </p>
           <button
-            onClick={() => void loadMore()}
+            onClick={() => void fetchPage(nextPage, sort)}
             disabled={isLoading}
             className="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-300 px-6 py-2 font-semibold text-gray-800 hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary disabled:cursor-wait disabled:opacity-50 dark:border-gray-700 dark:text-gray-200"
             aria-label={isLoading ? t('loading') : t('loadMore')}

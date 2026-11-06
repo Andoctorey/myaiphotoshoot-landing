@@ -1,5 +1,4 @@
 import type { BlogListItem } from '@/types/blog';
-import type { HomepageGalleryItem, GalleryRandomSession } from '@/types/gallery';
 import FAQ from './FAQ';
 import Hero from './Hero';
 import HomeBlog from './HomeBlog';
@@ -18,16 +17,12 @@ type HomeUseCaseItem = {
 
 type Props = {
   locale: string;
-  initialGallery?: HomepageGalleryItem[];
-  initialGallerySession: GalleryRandomSession;
   initialBlog?: BlogListItem[];
   initialUseCases?: HomeUseCaseItem[];
 };
 
 export default function HomeContent({
   locale,
-  initialGallery = [],
-  initialGallerySession,
   initialBlog = [],
   initialUseCases = [],
 }: Props) {
@@ -38,7 +33,7 @@ export default function HomeContent({
       <HomePresets locale={locale} />
       <HomeMasks locale={locale} />
       <HomeUseCases initialUseCases={initialUseCases} locale={locale} />
-      <UserGallery initialItems={initialGallery} initialRandomSession={initialGallerySession} />
+      <UserGallery />
       <HomeBlog initialPosts={initialBlog} locale={locale} />
       <FAQ locale={locale} />
     </div>

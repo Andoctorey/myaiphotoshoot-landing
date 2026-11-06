@@ -76,7 +76,6 @@ test('gallery is loaded dynamically with the compact DTO mapper', async () => {
     readProjectFile('src/types/gallery.ts'),
   ]);
 
-  assert.match(homeDataSource, /const initialGallery: HomepageGalleryItem\[] = \[]/);
   assert.doesNotMatch(homeDataSource, /\/public-gallery\?/);
   assert.match(gallerySource, /data\.map\(toHomepageGalleryItem\)/);
   assert.match(gallerySource, /platform: 'web'/);
@@ -85,7 +84,7 @@ test('gallery is loaded dynamically with the compact DTO mapper', async () => {
   assert.match(gallerySource, /src=\{item\.publicUrl}/);
   assert.match(gallerySource, /linkHref=\{buildGalleryItemAppHref\(item, locale\)}/);
   assert.match(gallerySource, /\?lang=\$\{encodeURIComponent\(locale\)}/);
-  assert.match(gallerySource, /useState<GallerySort>\(preview \? 'random' : 'popular'\)/);
+  assert.match(gallerySource, /const initialSort = preview \? 'random' : 'popular'/);
   assert.match(gallerySource, /alt=\{`\$\{t\('altPrefix'\)}: \$\{item\.promptSummary}`}/);
   assert.match(gallerySource, /ariaLabel=\{`\$\{t\('captionPrefix'\)}: \$\{item\.promptSummary}`}/);
   assert.match(gallerySource, /<figcaption[^>]*>[\s\S]*\{item\.promptSummary}[\s\S]*<\/figcaption>/);
@@ -259,7 +258,7 @@ test('homepage collections keep their intentional item counts', async () => {
   assert.match(masks, /item\.slug === featured\.maskSlug/);
   assert.match(masks, /\.slice\(0, DEMAND_PRIORITY_MASKS\.length\)/);
   assert.match(gallery, /const PAGE_SIZE = 20/);
-  assert.match(gallery, /const INITIAL_VISIBLE_COUNT = 20/);
+  assert.match(gallery, /const HOME_PREVIEW_COUNT = 10/);
 });
 
 test('homepage positioning emphasizes core creation workflows', async () => {

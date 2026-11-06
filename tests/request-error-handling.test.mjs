@@ -11,7 +11,6 @@ const require = createRequire(import.meta.url);
  *   'src/lib/fetcher.ts': typeof import('../src/lib/fetcher'),
  *   'src/lib/ai-mask-landings.ts': typeof import('../src/lib/ai-mask-landings'),
  *   'src/app/api/support/route.ts': typeof import('../src/app/api/support/route'),
- *   'src/app/[locale]/gallery-data/route.ts': typeof import('../src/app/[locale]/gallery-data/route')
  * }} TestModules
  */
 
@@ -29,7 +28,7 @@ async function loadModule(file, dependencies = {}) {
   const loadedModule = { exports: {} };
   const localRequire = (name) => dependencies[name] ?? (name === '@/lib/env'
     ? { env: { SUPABASE_FUNCTIONS_URL: 'https://functions.example.test' } }
-    : name === '@/lib/cache' ? { withRevalidate: () => ({ next: { revalidate: 3600 } }) } : require(name));
+    : require(name));
   return new Function('module', 'exports', 'require', `${outputText}\nreturn module.exports;`)(
     loadedModule, loadedModule.exports, localRequire,
   );
@@ -103,35 +102,27 @@ for (const phase of ['request', 'body']) {
   });
 }
 
-test('support and gallery routes preserve their public error responses and log failures once', async (t) => {
+test('support route preserves its public error response and logs failures once', async (t) => {
   const support = await loadModule('src/app/api/support/route.ts');
-  const gallery = await loadModule('src/app/[locale]/gallery-data/route.ts');
   const log = t.mock.method(console, 'error', () => {});
   const upstream = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
   const supportRequest = () => new Request('https://landing.example.test/api/support', {
     method: 'POST', body: JSON.stringify({ email: 'test@example.test', message: 'Help' }),
   });
-  const handlers = [
-    { run: () => support.POST(supportRequest()), message: 'Failed to send support request' },
-    { run: () => gallery.GET(), message: 'Failed to fetch gallery data' },
-  ];
-  for (const { run, message } of handlers) {
-    const response = await run();
-    assert.equal(response.status, 500);
-    assert.deepEqual(await response.json(), { error: message });
-    assert.deepEqual(log.mock.calls.at(-1).arguments[1], { status: 503 });
-  }
-  assert.equal(log.mock.callCount(), 2);
+  const expectedBody = { error: 'Failed to send support request' };
+  const unavailable = await support.POST(supportRequest());
+  assert.equal(unavailable.status, 500);
+  assert.deepEqual(await unavailable.json(), expectedBody);
+  assert.equal(log.mock.callCount(), 1);
+  assert.deepEqual(log.mock.calls[0].arguments[1], { status: 503 });
 
   const failure = new TypeError('Connection reset');
   upstream.mock.mockImplementation(async () => { throw failure; });
-  for (const { run, message } of handlers) {
-    const response = await run();
-    assert.equal(response.status, 500);
-    assert.deepEqual(await response.json(), { error: message });
-    assert.equal(log.mock.calls.at(-1).arguments[1], failure);
-  }
-  assert.equal(log.mock.callCount(), 4);
+  const disconnected = await support.POST(supportRequest());
+  assert.equal(disconnected.status, 500);
+  assert.deepEqual(await disconnected.json(), expectedBody);
+  assert.equal(log.mock.callCount(), 2);
+  assert.equal(log.mock.calls[1].arguments[1], failure);
 });
 
 test('mask landing JSON errors preserve their cause while missing RPCs still omit landings', async (t) => {

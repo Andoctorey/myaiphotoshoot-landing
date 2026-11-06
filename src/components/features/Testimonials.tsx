@@ -4,7 +4,6 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useTranslations, useLocale } from '@/lib/utils';
 import { localePath } from '@/lib/seo';
-import type { HomepageGalleryItem, GalleryRandomSession } from '@/types/gallery';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
 // Create a proper loading component
@@ -22,15 +21,7 @@ const Gallery = dynamic(() => import('./Gallery'), {
   loading: GalleryLoading
 });
 
-export default function UserGallery({
-  initialItems = [],
-  initialRandomSession,
-  preview = true,
-}: {
-  initialItems?: HomepageGalleryItem[];
-  initialRandomSession?: GalleryRandomSession;
-  preview?: boolean;
-}) {
+export default function UserGallery({ preview = true }: { preview?: boolean }) {
   const t = useTranslations('gallery');
   const tNav = useTranslations('navigation');
   const locale = useLocale();
@@ -53,12 +44,7 @@ export default function UserGallery({
             </ol>
           </nav>
 
-          <Gallery
-            key={locale}
-            initialItems={initialItems}
-            initialRandomSession={initialRandomSession}
-            preview={false}
-          />
+          <Gallery key={locale} preview={false} />
         </div>
       </div>
     );
@@ -74,12 +60,7 @@ export default function UserGallery({
             <p className="mx-auto mt-3 max-w-2xl text-gray-600 dark:text-gray-300">{t('description')}</p>
           </div>
           
-          <Gallery
-            key={locale}
-            initialItems={initialItems}
-            initialRandomSession={initialRandomSession}
-            preview={preview}
-          />
+          <Gallery key={locale} preview={preview} />
           <div className="mt-8 flex justify-center">
             <Link
               href={localePath(locale, '/gallery/')}

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import { JSDOM } from 'jsdom';
 import ts from 'typescript';
 
 const source = await readFile(new URL('../src/lib/analytics.ts', import.meta.url), { encoding: 'utf8' });
@@ -16,7 +17,7 @@ const appLinksSource = await readFile(new URL('../src/lib/app-links.ts', import.
 const appLinks = vm.createContext({ exports: {}, URL, URLSearchParams });
 vm.runInContext(ts.transpileModule(appLinksSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, appLinks);
 
-function landing(search = '', consent = 'rejected') {
+function landing(search = '', consent = 'rejected', Element) {
   const storage = new Map();
   const window = Object.assign(new EventTarget(), {
     location: {search, origin: 'https://myaiphotoshoot.com', pathname: '/presets/anime/'},
@@ -25,7 +26,7 @@ function landing(search = '', consent = 'rejected') {
   });
   const handoffContext = vm.createContext({window, exports: {}, URL, URLSearchParams, setTimeout, clearTimeout, Event});
   vm.runInContext(handoffCompiled, handoffContext);
-  const context = vm.createContext({window, exports: {}, URL, URLSearchParams,
+  const context = vm.createContext({window, exports: {}, URL, URLSearchParams, Element,
     require: name => name === './app-links' ? appLinks.exports : handoffContext.exports});
   vm.runInContext(compiled, context);
   return {window, ...context.exports, ...handoffContext.exports};
@@ -169,12 +170,12 @@ test('a slow Google script still prepares the browser identity when it finishes 
   const app = landing('', 'accepted');
   const effects = [];
   let script;
-  const document = {
+  const document = Object.assign(new EventTarget(), {
     title: 'Anime portraits',
     getElementById: () => script,
     createElement: () => new EventTarget(),
     head: {appendChild: element => { script = element; }},
-  };
+  });
   const source = await readFile(new URL('../src/components/GoogleAnalytics.tsx', import.meta.url), { encoding: 'utf8' });
   const compiled = ts.transpileModule(source, {
     compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX},
@@ -238,4 +239,72 @@ test('outbound preset URLs retain Google braid parameters and their destination'
     assert.equal(url.hash, new URL(destination).hash);
     assert.equal(url.pathname, new URL(destination).pathname);
   }
+});
+
+test('a new campaign replaces an already decorated web CTA without losing destination parameters', () => {
+  const app = landing('?gclid=first&utm_source=google');
+  const destination = 'https://app.myaiphotoshoot.com/?lang=ja&tab=portrait#preset/anime';
+  const old = app.withCurrentAttribution(destination);
+  app.window.location.search = '?gbraid=second';
+  const updated = new URL(app.withCurrentAttribution(old));
+  assert.equal(updated.searchParams.has('gclid'), false);
+  assert.equal(updated.searchParams.has('utm_source'), false);
+  assert.equal(updated.searchParams.get('gbraid'), 'second');
+  assert.equal(updated.searchParams.get('lang'), 'ja');
+  assert.equal(updated.searchParams.get('tab'), 'portrait');
+  assert.equal(updated.hash, '#preset/anime');
+  assert.equal(app.withCurrentAttribution(updated.href), updated.href);
+
+  const organic = landing();
+  const explicit = new URL(organic.withCurrentAttribution(destination.replace('lang=ja', 'utm_source=article&lang=ja')));
+  assert.equal(explicit.searchParams.get('utm_source'), 'article');
+});
+
+test('web CTA gestures forward the live selection and consent for preset, mask and photo links', async (t) => {
+  const dom = new JSDOM('<a><span>Open</span></a>', { url: 'https://myaiphotoshoot.com' });
+  t.after(() => dom.window.close());
+  const { document, Element, MouseEvent } = dom.window;
+  const anchor = document.querySelector('a');
+  const target = anchor.firstElementChild;
+  const app = landing('?gclid=first&utm_source=google', 'accepted', Element);
+  app.window.gtag = (_command, _id, field, callback) => callback(field === 'client_id' ? '12345678.87654321' : Math.floor(Date.now() / 1000));
+  await app.prepareLandingHandoff('G-test');
+  const stop = app.prepareWebAppLinksOnInteraction(document);
+  const gestureOnChild = (type) => {
+    target.addEventListener(type, (event) => { event.preventDefault(); event.stopPropagation(); }, { once: true });
+    target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+    return new URL(anchor.href);
+  };
+  const appOrigin = 'https://app.myaiphotoshoot.com';
+  const id = '12345678-1234-4123-8123-123456789abc';
+  for (const [gesture, hash] of [
+    ['click', `#preset/anime~${id}`],
+    ['pointerdown', `#masks/${id}/gender/female`],
+    ['auxclick', `#generate/${id}`],
+    ['contextmenu', '#masks'],
+  ]) {
+    anchor.href = `${appOrigin}/${hash}`;
+    const url = gestureOnChild(gesture);
+    assert.equal(url.hash, hash);
+    assert.equal(url.searchParams.get('gclid'), 'first');
+    assert.equal(url.searchParams.get('utm_source'), 'google');
+    assert.equal(url.searchParams.get('landing_path'), '/presets/anime/');
+    assert.equal(url.searchParams.get('ga_handoff'), app.readLandingHandoff());
+  }
+
+  app.window.localStorage.getItem = () => 'rejected';
+  app.window.location.search = '?gbraid=second';
+  const updated = gestureOnChild('click');
+  assert.equal(updated.searchParams.has('ga_handoff'), false);
+  assert.equal(updated.searchParams.has('gclid'), false);
+  assert.equal(updated.searchParams.get('gbraid'), 'second');
+  assert.equal(updated.hash, '#masks');
+  for (const url of ['https://example.com/#preset/anime', `${appOrigin}/open/photo/`]) {
+    anchor.href = url;
+    gestureOnChild('click');
+    assert.equal(anchor.href, url);
+  }
+  stop();
+  anchor.href = `${appOrigin}/#ideas`;
+  assert.equal(gestureOnChild('click').search, '');
 });
