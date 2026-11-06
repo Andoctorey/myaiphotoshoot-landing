@@ -105,13 +105,21 @@ test('consented browser identity survives native links and Play installation wit
   const native = new URL(app.withCurrentAttribution('https://app.myaiphotoshoot.com/open/preset/anime/'));
   assert.match(native.searchParams.get('ga_handoff'), /^1~12345678\.87654321~/);
   assert.equal(native.searchParams.get('landing_path'), '/presets/anime/');
+  const mask = '87654321-4321-4321-8321-cba987654321';
+  const nativeMask = new URL(app.withCurrentAttribution(appLinks.exports.buildMaskNativeAppUrl(mask, 'en', 'male')));
+  assert.equal(nativeMask.searchParams.get('ga_handoff'), native.searchParams.get('ga_handoff'));
+  assert.equal(nativeMask.searchParams.get('gender'), 'male');
   const selectedPreset = 'anime~12345678-1234-4123-8123-123456789abc';
-  const play = new URL(app.withCurrentAttribution(appLinks.exports.buildPresetGooglePlayUrl(`https://app.myaiphotoshoot.com/#preset/${selectedPreset}`)));
+  const installUrl = new URL(appLinks.exports.buildPresetGooglePlayUrl(`https://app.myaiphotoshoot.com/#preset/${selectedPreset}`));
+  installUrl.searchParams.set('ga_handoff', 'previous-identity');
+  const play = new URL(app.withCurrentAttribution(installUrl.href));
   const selectedReferrer = new URLSearchParams(play.searchParams.get('referrer'));
   assert.equal(selectedReferrer.get('ga_handoff'), native.searchParams.get('ga_handoff'));
   assert.equal(selectedReferrer.get('preset'), selectedPreset);
+  assert.equal(play.searchParams.has('ga_handoff'), false);
   assert.equal(new URL(app.withCurrentAttribution('https://apps.apple.com/app/id6744860178')).searchParams.has('ga_handoff'), false);
   app.window.localStorage.getItem = () => 'rejected';
+  assert.equal(new URL(app.withCurrentAttribution(native.href)).searchParams.has('ga_handoff'), false);
   const revoked = new URLSearchParams(new URL(app.withCurrentAttribution(play.href)).searchParams.get('referrer'));
   assert.equal(revoked.has('ga_handoff'), false);
   assert.equal(revoked.get('preset'), selectedPreset);
@@ -134,8 +142,12 @@ test('handoff has priority over optional campaign tags and stays on trusted HTTP
   assert.ok(referrer.get('ga_handoff'));
   assert.ok(referrer.toString().length <= 512);
   for (const destination of ['http://app.myaiphotoshoot.com/open/preset/anime/',
+    'https://app.myaiphotoshoot.com/open/photo/', 'https://app.myaiphotoshoot.com/support/',
+    'https://myaiphotoshoot.com/presets/anime/', 'https://www.myaiphotoshoot.com/',
     'https://example.com/', 'https://play.google.com/store/apps/details?id=another.app']) {
-    assert.equal(app.withCurrentAttribution(destination).includes('ga_handoff'), false);
+    const stale = new URL(destination);
+    stale.searchParams.set('ga_handoff', 'previous-identity');
+    assert.equal(app.withCurrentAttribution(stale.href).includes('ga_handoff'), false, destination);
   }
 });
 
@@ -260,7 +272,7 @@ test('a new campaign replaces an already decorated web CTA without losing destin
   assert.equal(explicit.searchParams.get('utm_source'), 'article');
 });
 
-test('web CTA gestures forward the live selection and consent for preset, mask and photo links', async (t) => {
+test('a web CTA keeps its selection and campaign but omits browser identity on click and context menu', async (t) => {
   const dom = new JSDOM('<a><span>Open</span></a>', { url: 'https://myaiphotoshoot.com' });
   t.after(() => dom.window.close());
   const { document, Element, MouseEvent } = dom.window;
@@ -269,6 +281,7 @@ test('web CTA gestures forward the live selection and consent for preset, mask a
   const app = landing('?gclid=first&utm_source=google', 'accepted', Element);
   app.window.gtag = (_command, _id, field, callback) => callback(field === 'client_id' ? '12345678.87654321' : Math.floor(Date.now() / 1000));
   await app.prepareLandingHandoff('G-test');
+  assert.ok(app.readLandingHandoff(), 'exercise a consented visitor with a valid handoff');
   const stop = app.prepareWebAppLinksOnInteraction(document);
   const gestureOnChild = (type) => {
     target.addEventListener(type, (event) => { event.preventDefault(); event.stopPropagation(); }, { once: true });
@@ -283,13 +296,14 @@ test('web CTA gestures forward the live selection and consent for preset, mask a
     ['auxclick', `#generate/${id}`],
     ['contextmenu', '#masks'],
   ]) {
-    anchor.href = `${appOrigin}/${hash}`;
+    anchor.href = `${appOrigin}/?lang=ja&ga_handoff=stale-token${hash}`;
     const url = gestureOnChild(gesture);
     assert.equal(url.hash, hash);
     assert.equal(url.searchParams.get('gclid'), 'first');
     assert.equal(url.searchParams.get('utm_source'), 'google');
     assert.equal(url.searchParams.get('landing_path'), '/presets/anime/');
-    assert.equal(url.searchParams.get('ga_handoff'), app.readLandingHandoff());
+    assert.equal(url.searchParams.get('lang'), 'ja');
+    assert.equal(url.searchParams.has('ga_handoff'), false);
   }
 
   app.window.localStorage.getItem = () => 'rejected';

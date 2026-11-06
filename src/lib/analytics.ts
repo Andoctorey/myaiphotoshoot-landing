@@ -1,5 +1,5 @@
 import { LANDING_HANDOFF_PARAMETER, readLandingHandoff } from './landing-handoff';
-import { androidInstallSelection, WEB_APP_URL } from './app-links';
+import { androidInstallSelection, isNativeAppOpenUrl, WEB_APP_URL } from './app-links';
 
 // Google Analytics configuration
 export const GA_MEASUREMENT_ID = 'G-0T00P896RF';
@@ -78,16 +78,16 @@ export const withCurrentAttribution = (destination: string): string => {
       }
     }
     copyAttributionParameters(attribution, url.searchParams);
+    // Native open links carry the identity in the query. Play receives it inside the install referrer.
+    const nativeHandoff = isNativeAppOpenUrl(url) ? readLandingHandoff() : null;
+    if (nativeHandoff) url.searchParams.set(LANDING_HANDOFF_PARAMETER, nativeHandoff);
+    else url.searchParams.delete(LANDING_HANDOFF_PARAMETER);
     const firstParty = url.protocol === 'https:' &&
       ['myaiphotoshoot.com', 'www.myaiphotoshoot.com', 'app.myaiphotoshoot.com'].includes(url.hostname);
-    const handoff = readLandingHandoff();
     const landingPath = attribution.get('landing_path');
     if (firstParty) {
-      if (handoff) url.searchParams.set(LANDING_HANDOFF_PARAMETER, handoff);
-      else url.searchParams.delete(LANDING_HANDOFF_PARAMETER);
       if (landingPath) url.searchParams.set('landing_path', landingPath.slice(0, 200));
     } else {
-      url.searchParams.delete(LANDING_HANDOFF_PARAMETER);
       url.searchParams.delete('landing_path');
     }
     if (url.hostname === 'play.google.com') {
@@ -106,7 +106,7 @@ export const withCurrentAttribution = (destination: string): string => {
       };
       ATTRIBUTION_PARAMETERS.slice(0, 4).forEach(name => addReferrer(name, url.searchParams.get(name)));
       if (ownPlayApp) {
-        addReferrer(LANDING_HANDOFF_PARAMETER, handoff);
+        addReferrer(LANDING_HANDOFF_PARAMETER, readLandingHandoff());
       }
       ATTRIBUTION_PARAMETERS.slice(4).forEach(name => addReferrer(name, url.searchParams.get(name)));
       addReferrer('landing_path', landingPath);

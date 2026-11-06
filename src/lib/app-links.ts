@@ -77,10 +77,14 @@ export function buildPresetNativeAppUrl(webAppUrl: string, locale: string): stri
   return url.toString();
 }
 
+export function isNativeAppOpenUrl(url: URL): boolean {
+  return url.origin === WEB_APP_URL && /^\/open\/(preset|mask)\/[^/]+\/$/.test(url.pathname) && !url.hash;
+}
+
 export function buildNativeAppOpenUrl(nativeAppUrl: string, platform: 'ios' | 'android' | null, googlePlayUrl: string): string {
   if (platform !== 'android') return nativeAppUrl;
   const url = new URL(nativeAppUrl);
-  if (url.origin !== WEB_APP_URL || !/^\/open\/(preset|mask)\/[^/]+\/$/.test(url.pathname) || url.hash) {
+  if (!isNativeAppOpenUrl(url)) {
     throw new Error('Expected a native app URL');
   }
   const fallback = new URL(googlePlayUrl);
