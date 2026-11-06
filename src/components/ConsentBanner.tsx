@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { type ConsentChoice, updateGoogleConsent } from '@/lib/analytics';
 
 const EEA_COUNTRIES = new Set([
   'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'EL', 'GR',
@@ -8,7 +9,7 @@ const EEA_COUNTRIES = new Set([
   'ES', 'SE', 'IS', 'LI', 'NO', 'GB',
 ]);
 
-function rememberPresetTestConsent(choice: 'accepted' | 'rejected') {
+function rememberPresetTestConsent(choice: ConsentChoice) {
   document.cookie = `preset_test_consent=${choice}; Path=/; SameSite=Lax; Secure; Max-Age=7776000`;
 }
 
@@ -95,35 +96,17 @@ export default function ConsentBanner() {
     };
   }, []);
 
-  const acceptAll = () => {
-    try { localStorage.setItem('consent_choice', 'accepted'); } catch {}
-    rememberPresetTestConsent('accepted');
+  const applyConsentChoice = (choice: ConsentChoice) => {
+    try { localStorage.setItem('consent_choice', choice); } catch {}
+    rememberPresetTestConsent(choice);
+    // Queue consent first so the handoff listener requests IDs under the new choice.
+    updateGoogleConsent(choice);
     window.dispatchEvent(new Event('consent-choice-changed'));
-    if (typeof window !== 'undefined' && (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag) {
-      (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag?.('consent', 'update', {
-        analytics_storage: 'granted',
-        ad_storage: 'granted',
-        ad_user_data: 'granted',
-        ad_personalization: 'granted',
-      });
+    if (choice === 'accepted') {
+      window.__grantTikTokConsent?.(true);
+    } else {
+      window.__revokeTikTokConsent?.();
     }
-    window.__grantTikTokConsent?.(true);
-    setShow(false);
-  };
-
-  const rejectAll = () => {
-    try { localStorage.setItem('consent_choice', 'rejected'); } catch {}
-    rememberPresetTestConsent('rejected');
-    window.dispatchEvent(new Event('consent-choice-changed'));
-    if (typeof window !== 'undefined' && (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag) {
-      (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag?.('consent', 'update', {
-        analytics_storage: 'denied',
-        ad_storage: 'denied',
-        ad_user_data: 'denied',
-        ad_personalization: 'denied',
-      });
-    }
-    window.__revokeTikTokConsent?.();
     setShow(false);
   };
 
@@ -140,13 +123,13 @@ export default function ConsentBanner() {
             <div className="flex gap-3 justify-end">
               <button
                 className="px-4 py-2 rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
-                onClick={rejectAll}
+                onClick={() => applyConsentChoice('rejected')}
               >
                 Reject optional
               </button>
               <button
                 className="px-4 py-2 rounded-md bg-primary text-on-primary hover:bg-primary/90"
-                onClick={acceptAll}
+                onClick={() => applyConsentChoice('accepted')}
               >
                 Accept all
               </button>

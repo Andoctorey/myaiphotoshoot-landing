@@ -5,6 +5,18 @@ import { androidInstallSelection, isNativeAppOpenUrl, WEB_APP_URL } from './app-
 export const GA_MEASUREMENT_ID = 'G-0T00P896RF';
 export const TIKTOK_PIXEL_ID = 'D8FEKE3C77U4A83CCF00';
 
+export type ConsentChoice = 'accepted' | 'rejected';
+
+export function updateGoogleConsent(choice: ConsentChoice): void {
+  const value = choice === 'accepted' ? 'granted' : 'denied';
+  window.gtag?.('consent', 'update', {
+    analytics_storage: value,
+    ad_storage: value,
+    ad_user_data: value,
+    ad_personalization: value,
+  });
+}
+
 const ATTRIBUTION_PARAMETERS = [
   'gclid',
   'gbraid',

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import vm from 'node:vm';
@@ -17,13 +18,22 @@ const appLinksSource = await readFile(new URL('../src/lib/app-links.ts', import.
 const appLinks = vm.createContext({ exports: {}, URL, URLSearchParams });
 vm.runInContext(ts.transpileModule(appLinksSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, appLinks);
 
-function landing(search = '', consent = 'rejected', Element) {
+function memoryStorage() {
   const storage = new Map();
+  return {
+    getItem: key => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, String(value)),
+    removeItem: key => storage.delete(key),
+  };
+}
+
+function landing(search = '', consent = 'rejected', Element) {
   const window = Object.assign(new EventTarget(), {
     location: {search, origin: 'https://myaiphotoshoot.com', pathname: '/presets/anime/'},
-    localStorage: {getItem: () => consent},
-    sessionStorage: {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key)},
+    localStorage: memoryStorage(),
+    sessionStorage: memoryStorage(),
   });
+  if (consent !== null) window.localStorage.setItem('consent_choice', consent);
   const handoffContext = vm.createContext({window, exports: {}, URL, URLSearchParams, setTimeout, clearTimeout, Event});
   vm.runInContext(handoffCompiled, handoffContext);
   const context = vm.createContext({window, exports: {}, URL, URLSearchParams, Element,
@@ -178,8 +188,20 @@ test('an unavailable Google tag cannot leave handoff preparation pending indefin
   assert.equal(app.readLandingHandoff(), null);
 });
 
-test('a slow Google script still prepares the browser identity when it finishes loading', {timeout: 2_000}, async () => {
-  const app = landing('', 'accepted');
+async function loadComponent(name, app, document, dependencies) {
+  const source = await readFile(new URL(`../src/components/${name}.tsx`, import.meta.url), { encoding: 'utf8' });
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX},
+  }).outputText;
+  const context = vm.createContext({
+    window: app.window, localStorage: app.window.localStorage, document, Event, exports: {},
+    require: name => dependencies[name],
+  });
+  vm.runInContext(compiled, context);
+  return context.exports.default;
+}
+
+async function mountGoogleAnalytics(app) {
   const effects = [];
   let script;
   const document = Object.assign(new EventTarget(), {
@@ -188,26 +210,26 @@ test('a slow Google script still prepares the browser identity when it finishes 
     createElement: () => new EventTarget(),
     head: {appendChild: element => { script = element; }},
   });
-  const source = await readFile(new URL('../src/components/GoogleAnalytics.tsx', import.meta.url), { encoding: 'utf8' });
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX},
-  }).outputText;
-  const dependencies = {
+  const GoogleAnalytics = await loadComponent('GoogleAnalytics', app, document, {
     react: {useEffect: effect => effects.push(effect)},
     'react/jsx-runtime': {jsx: () => null},
     'next/navigation': {},
     '@/lib/analytics': app,
     '@/lib/landing-handoff': app,
-  };
-  const context = vm.createContext({window: app.window, document, exports: {}, require: name => dependencies[name]});
-  vm.runInContext(compiled, context);
-  context.exports.default({measurementId: 'G-test'});
-  const cleanup = effects[0]();
+  });
+  GoogleAnalytics({measurementId: 'G-test'});
+  const cleanups = effects.map(effect => effect());
+  return { document, script, cleanup: () => cleanups.forEach(cleanup => cleanup?.()) };
+}
+
+test('a slow Google script still prepares the browser identity when it finishes loading', {timeout: 2_000}, async () => {
+  const app = landing('', 'accepted');
+  const { script, cleanup } = await mountGoogleAnalytics(app);
   try {
     await app.prepareLandingHandoff('G-test');
     assert.equal(app.readLandingHandoff(), null);
     app.window.gtag = (_command, _id, field, callback) => callback(field === 'client_id' ? '12345678.87654321' : Math.floor(Date.now() / 1000));
-    const identityReady = new Promise(resolve => app.window.addEventListener(app.LANDING_HANDOFF_UPDATED, resolve, {once: true}));
+    const identityReady = once(app.window, app.LANDING_HANDOFF_UPDATED);
     script.dispatchEvent(new Event('load'));
     await identityReady;
     const native = new URL(app.withCurrentAttribution('https://app.myaiphotoshoot.com/open/preset/anime/'));
@@ -215,6 +237,43 @@ test('a slow Google script still prepares the browser identity when it finishes 
   } finally {
     cleanup();
   }
+});
+
+test('the consent banner updates the loaded tag before handoff listeners handle either choice', {timeout: 2_000}, async (t) => {
+  const app = landing('', null);
+  const { document, cleanup } = await mountGoogleAnalytics(app);
+  t.after(cleanup);
+  let granted = false;
+  app.window.gtag = (command, action, field, callback) => {
+    if (command === 'consent' && action === 'update') granted = field.analytics_storage === 'granted';
+    if (command === 'get') {
+      const value = field === 'client_id' ? '12345678.87654321' : Math.floor(Date.now() / 1000);
+      callback(granted ? value : undefined);
+    }
+  };
+  const buttons = new Map();
+  const consentAtNotification = [];
+  app.window.addEventListener('consent-choice-changed', () => consentAtNotification.push(granted));
+  const render = (type, props) => {
+    if (type === 'button') buttons.set(props.children, props.onClick);
+    return null;
+  };
+  const ConsentBanner = await loadComponent('ConsentBanner', app, document, {
+    react: {useState: () => [true, () => {}], useEffect: () => {}},
+    'react/jsx-runtime': {jsx: render, jsxs: render},
+    '@/lib/analytics': app,
+  });
+  ConsentBanner();
+  const handoffReady = once(app.window, app.LANDING_HANDOFF_UPDATED);
+  buttons.get('Accept all')();
+  assert.deepEqual(consentAtNotification, [true], 'Acceptance must reach the tag before listeners request IDs');
+  await handoffReady;
+  const native = 'https://app.myaiphotoshoot.com/open/preset/anime/';
+  const accepted = new URL(app.withCurrentAttribution(native));
+  assert.match(accepted.searchParams.get('ga_handoff') ?? '', /^1~12345678\.87654321~/);
+  buttons.get('Reject optional')();
+  assert.deepEqual(consentAtNotification, [true, false], 'Rejection must reach the tag before listeners clear the handoff');
+  assert.equal(new URL(app.withCurrentAttribution(accepted.href)).searchParams.has('ga_handoff'), false);
 });
 
 test('consent revocation during identity loading cannot publish a late handoff', async () => {

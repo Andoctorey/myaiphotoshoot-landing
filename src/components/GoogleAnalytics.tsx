@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { captureCurrentAttribution, prepareWebAppLinksOnInteraction } from '@/lib/analytics';
+import { captureCurrentAttribution, prepareWebAppLinksOnInteraction, updateGoogleConsent } from '@/lib/analytics';
 import { prepareLandingHandoff } from '@/lib/landing-handoff';
 
 const CONSENT_REGION = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'EL', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GB'];
@@ -33,13 +33,7 @@ export default function GoogleAnalytics({ measurementId }: GoogleAnalyticsProps)
     try {
       const storedConsent = window.localStorage.getItem('consent_choice');
       if (storedConsent === 'accepted' || storedConsent === 'rejected') {
-        const consentValue = storedConsent === 'accepted' ? 'granted' : 'denied';
-        window.gtag('consent', 'update', {
-          analytics_storage: consentValue,
-          ad_storage: consentValue,
-          ad_user_data: consentValue,
-          ad_personalization: consentValue,
-        });
+        updateGoogleConsent(storedConsent);
       }
     } catch {}
 
