@@ -1,3 +1,5 @@
+import type { AiPresetCategory } from '@/lib/ai-preset-categories';
+
 export interface AiPresetCatalogEntry {
   id: string;
   slug: string;
@@ -56,4 +58,13 @@ export function sortAiPresetCatalog(
     Date.parse(right.created_at) - Date.parse(left.created_at)
     || (left.id < right.id ? 1 : -1)
   ));
+}
+
+export function filterAiPresetCatalog(
+  catalog: readonly AiPresetCatalogEntry[],
+  category: AiPresetCategory | null,
+): readonly AiPresetCatalogEntry[] {
+  if (!category) return catalog;
+  const ids = new Set(category.preset_ids);
+  return catalog.filter((preset) => ids.has(preset.id));
 }

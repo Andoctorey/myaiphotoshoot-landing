@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import AiPresetsGrid from '@/components/presets/AiPresetsGrid';
+import { fetchAiPresetCategories } from '@/lib/ai-preset-categories';
 import {
   aiPresetsPagePath,
   fetchAiPresetsPage,
@@ -18,7 +19,10 @@ type Props = {
 export default async function AiPresetsIndex({ locale, page = 1, pageData }: Props) {
   const t = await getTranslations({ locale, namespace: 'presets' });
   const tNav = await getTranslations({ locale, namespace: 'navigation' });
-  const presetsPage = pageData || await fetchAiPresetsPage(locale, page);
+  const [presetsPage, categories] = await Promise.all([
+    pageData || fetchAiPresetsPage(locale, page),
+    fetchAiPresetCategories(locale),
+  ]);
   const { presets } = presetsPage;
   const pageUrl = canonicalUrl(locale, aiPresetsPagePath(presetsPage.page));
   const title = t('title');
@@ -86,6 +90,7 @@ export default async function AiPresetsIndex({ locale, page = 1, pageData }: Pro
           key={`${locale}-${presetsPage.page}`}
           locale={locale}
           initialPage={presetsPage}
+          categories={categories}
           title={title}
           description={description}
           emptyLabel={t('empty')}

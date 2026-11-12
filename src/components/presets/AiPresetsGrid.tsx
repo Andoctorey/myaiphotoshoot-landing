@@ -5,11 +5,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   aiPresetCatalogPath,
+  filterAiPresetCatalog,
   parseAiPresetCatalog,
   sortAiPresetCatalog,
   type AiPresetCatalogEntry,
   type AiPresetCatalogSort,
 } from '@/lib/ai-preset-catalog';
+import type { AiPresetCategory } from '@/lib/ai-preset-categories';
 import { aiPresetsPagePath, type AiPresetsPage } from '@/lib/ai-presets-shared';
 import type { AiPreset } from '@/types/ai-preset';
 import { localePath } from '@/lib/seo';
@@ -24,6 +26,7 @@ import PresetGridImage from './PresetGridImage';
 type Props = {
   locale: string;
   initialPage: AiPresetsPage;
+  categories: AiPresetCategory[];
   title: string;
   description: string;
   emptyLabel: string;
@@ -32,9 +35,10 @@ type Props = {
 type PresetSort = AiPresetCatalogSort;
 type PreviewPreset = AiPreset & { previewResolved?: boolean };
 
-function updateSortUrl(locale: string, sort: PresetSort) {
+function updateViewUrl(locale: string, sort: PresetSort, category: AiPresetCategory | null) {
   const url = new URL(localePath(locale, '/presets/'), window.location.origin);
   if (sort === 'new') url.searchParams.set('sort', sort);
+  if (category) url.hash = new URLSearchParams({ category: category.name }).toString();
   window.history.replaceState(window.history.state, '', url);
 }
 
@@ -49,8 +53,9 @@ function catalogPage(
   pageSize: number,
   offset: number,
   sort: PresetSort,
+  category: AiPresetCategory | null,
 ): { presets: AiPreset[]; totalCount: number } {
-  const sorted = sortAiPresetCatalog(catalog, sort);
+  const sorted = sortAiPresetCatalog(filterAiPresetCatalog(catalog, category), sort);
   return {
     presets: sorted.slice(offset, offset + pageSize),
     totalCount: sorted.length,
@@ -81,6 +86,7 @@ async function assignedPreviews(presets: AiPreset[]): Promise<PreviewPreset[]> {
 export default function AiPresetsGrid({
   locale,
   initialPage,
+  categories,
   title,
   description,
   emptyLabel,
@@ -91,12 +97,14 @@ export default function AiPresetsGrid({
   const [page, setPage] = useState(initialPage.page);
   const [hasMore, setHasMore] = useState(initialPage.hasNextPage);
   const [sort, setSort] = useState<PresetSort>('popular');
+  const [category, setCategory] = useState<AiPresetCategory | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [sortError, setSortError] = useState(false);
+  const [categoryError, setCategoryError] = useState(false);
   const sentinel = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
-  const initialSortApplied = useRef(false);
+  const initialViewApplied = useRef(false);
   const catalogRequest = useRef<Promise<AiPresetCatalogEntry[]> | null>(null);
 
   const loadCatalog = useCallback(() => {
@@ -123,6 +131,7 @@ export default function AiPresetsGrid({
         initialPage.pageSize,
         offset,
         sort,
+        category,
       );
       for (const preset of result.presets) basePresets.current.set(preset.id, preset);
       const nextPresets = await assignedPreviews(result.presets);
@@ -139,7 +148,7 @@ export default function AiPresetsGrid({
       inFlight.current = false;
       setIsLoading(false);
     }
-  }, [hasMore, initialPage.pageSize, loadCatalog, locale, page, sort]);
+  }, [category, hasMore, initialPage.pageSize, loadCatalog, locale, page, sort]);
 
   const changeSort = useCallback(async (
     nextSort: PresetSort,
@@ -154,6 +163,7 @@ export default function AiPresetsGrid({
     setIsLoading(true);
     setLoadError(false);
     setSortError(false);
+    setCategoryError(false);
 
     try {
       const result = catalogPage(
@@ -161,12 +171,13 @@ export default function AiPresetsGrid({
         initialPage.pageSize,
         offset,
         nextSort,
+        category,
       );
       for (const preset of result.presets) basePresets.current.set(preset.id, preset);
       setPresets(await assignedPreviews(result.presets));
       setPage(targetPage);
       setHasMore(offset + result.presets.length < result.totalCount);
-      if (updateUrl) updateSortUrl(locale, nextSort);
+      if (updateUrl) updateViewUrl(locale, nextSort, category);
     } catch (error) {
       console.error('Failed to sort presets', { locale, sort: nextSort, error });
       setSort(previousSort);
@@ -175,15 +186,52 @@ export default function AiPresetsGrid({
       inFlight.current = false;
       setIsLoading(false);
     }
-  }, [initialPage.pageSize, loadCatalog, locale, sort]);
+  }, [category, initialPage.pageSize, loadCatalog, locale, sort]);
+
+  const changeCategory = useCallback(async (
+    nextCategory: AiPresetCategory | null,
+    nextSort: PresetSort = sort,
+  ) => {
+    if ((nextCategory?.name === category?.name && nextSort === sort) || inFlight.current) return;
+    inFlight.current = true;
+    setIsLoading(true);
+    setLoadError(false);
+    setCategoryError(false);
+    setSortError(false);
+
+    try {
+      const result = catalogPage(
+        await loadCatalog(),
+        initialPage.pageSize,
+        0,
+        nextSort,
+        nextCategory,
+      );
+      for (const preset of result.presets) basePresets.current.set(preset.id, preset);
+      setPresets(await assignedPreviews(result.presets));
+      setPage(1);
+      setHasMore(result.presets.length < result.totalCount);
+      setCategory(nextCategory);
+      setSort(nextSort);
+      updateViewUrl(locale, nextSort, nextCategory);
+    } catch (error) {
+      console.error('Failed to filter presets', { locale, category: nextCategory?.name, error });
+      setCategoryError(true);
+    } finally {
+      inFlight.current = false;
+      setIsLoading(false);
+    }
+  }, [category, initialPage.pageSize, loadCatalog, locale, sort]);
 
   useEffect(() => {
-    if (initialSortApplied.current) return;
-    initialSortApplied.current = true;
-    if (new URLSearchParams(window.location.search).get('sort') === 'new') {
-      void changeSort('new', initialPage.page, false);
-    }
-  }, [changeSort, initialPage.page]);
+    if (initialViewApplied.current) return;
+    initialViewApplied.current = true;
+    const initialSort = new URLSearchParams(window.location.search).get('sort') === 'new' ? 'new' : 'popular';
+    const categoryName = new URLSearchParams(window.location.hash.slice(1)).get('category');
+    const initialCategory = categories.find((candidate) => candidate.name === categoryName);
+    if (initialCategory) void changeCategory(initialCategory, initialSort);
+    else if (initialSort === 'new') void changeSort('new', initialPage.page, false);
+  }, [categories, changeCategory, changeSort, initialPage.page]);
 
   useEffect(() => {
     let cancelled = false;
@@ -197,14 +245,20 @@ export default function AiPresetsGrid({
 
   useEffect(() => {
     const onConsent = () => {
-      const originals = presets.map((preset) => basePresets.current.get(preset.id) || preset);
       if (readPresetExperimentConsent() === 'rejected') {
         clearPresetAssignments();
-        setPresets(originals.map((preset) => ({ ...preset, previewResolved: true })));
+        setPresets((current) => current.map((preset) => ({
+          ...(basePresets.current.get(preset.id) || preset),
+          previewResolved: true,
+        })));
         void fetch('/preset-test', { method: 'DELETE' }).catch((error) =>
           console.warn('Unable to clear preset test cookie', error));
       } else {
-        void assignedPreviews(originals).then(setPresets);
+        const originals = presets.map((preset) => basePresets.current.get(preset.id) || preset);
+        void assignedPreviews(originals).then((resolved) => {
+          const byId = new Map(resolved.map((preset) => [preset.id, preset]));
+          setPresets((current) => current.map((preset) => byId.get(preset.id) || preset));
+        });
       }
     };
     window.addEventListener('consent-choice-changed', onConsent);
@@ -260,6 +314,28 @@ export default function AiPresetsGrid({
         </p>
       </header>
 
+      {categories.length > 0 ? (
+        <nav aria-label={t('categoryLabel')} className="mb-8">
+          <div className="flex gap-2 overflow-x-auto pb-2">
+            {[null, ...categories].map((option) => (
+              <button
+                key={option?.name ?? 'all-presets'}
+                type="button"
+                aria-pressed={category?.name === option?.name}
+                disabled={isLoading}
+                onClick={() => void changeCategory(option)}
+                className={`min-h-10 shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-wait disabled:opacity-60 ${category?.name === option?.name
+                  ? 'border-primary bg-primary text-white'
+                  : 'border-gray-300 bg-white text-gray-700 hover:border-primary hover:text-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'}`}
+              >
+                {option?.display_name ?? t('categoryAll')}
+              </button>
+            ))}
+          </div>
+          {categoryError ? <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{t('categoryError')}</p> : null}
+        </nav>
+      ) : null}
+
       {presets.length === 0 ? (
         <div className="rounded-lg border border-gray-200 bg-white p-8 text-center text-gray-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300">
           {emptyLabel}
@@ -313,19 +389,30 @@ export default function AiPresetsGrid({
               {t('loadError')}
             </p>
           ) : null}
-          <Link
-            href={nextPageHref}
-            rel="next"
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              void loadMore();
-            }}
-            aria-disabled={isLoading}
-            className="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-300 px-6 py-2 font-semibold text-gray-800 hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary aria-disabled:cursor-wait aria-disabled:opacity-50 dark:border-gray-700 dark:text-gray-200"
-          >
-            {isLoading ? t('loading') : t('loadMore')}
-          </Link>
+          {category ? (
+            <button
+              type="button"
+              onClick={() => void loadMore()}
+              disabled={isLoading}
+              className="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-300 px-6 py-2 font-semibold text-gray-800 hover:border-primary hover:text-primary disabled:cursor-wait disabled:opacity-50 dark:border-gray-700 dark:text-gray-200"
+            >
+              {isLoading ? t('loading') : t('loadMore')}
+            </button>
+          ) : (
+            <Link
+              href={nextPageHref}
+              rel="next"
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                void loadMore();
+              }}
+              aria-disabled={isLoading}
+              className="inline-flex min-h-11 items-center justify-center rounded-full border border-gray-300 px-6 py-2 font-semibold text-gray-800 hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary aria-disabled:cursor-wait aria-disabled:opacity-50 dark:border-gray-700 dark:text-gray-200"
+            >
+              {isLoading ? t('loading') : t('loadMore')}
+            </Link>
+          )}
         </div>
       ) : null}
     </>

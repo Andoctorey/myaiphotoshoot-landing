@@ -33,6 +33,7 @@ async function readProjectFile(relativePath) {
  *   'src/components/layout/Footer.tsx': typeof import('../src/components/layout/Footer'),
  *   'src/lib/blog-static-params.ts': typeof import('../src/lib/blog-static-params'),
  *   'src/lib/ai-preset-catalog.ts': typeof import('../src/lib/ai-preset-catalog'),
+ *   'src/lib/ai-preset-categories.ts': typeof import('../src/lib/ai-preset-categories'),
  *   'src/lib/ai-presets.ts': typeof import('../src/lib/ai-presets'),
  *   'src/lib/ai-masks.ts': typeof import('../src/lib/ai-masks'),
  *   'src/components/features/PricingOfferList.tsx': typeof import('../src/components/features/PricingOfferList')
@@ -716,7 +717,7 @@ test('preset sorting and pagination use the static deployment catalog', async ()
   ]);
 
   assert.match(presetsGrid, /fetch\(aiPresetCatalogPath\(locale\)\)/);
-  assert.match(presetsGrid, /sortAiPresetCatalog\(catalog, sort\)/);
+  assert.match(presetsGrid, /sortAiPresetCatalog\(filterAiPresetCatalog\(catalog, category\), sort\)/);
   assert.doesNotMatch(presetsGrid, /postPublicSupabaseRpc|list_ai_presets/);
   assert.match(catalogRoute, /fetchAiPresetCatalog\(locale\)/);
   assert.match(catalogRoute, /locales\.map\(\(locale\) => \(\{ locale }\)\)/);
@@ -773,6 +774,61 @@ test('preset catalog validation preserves popular order and sorts newest determi
     () => catalogModule.parseAiPresetCatalog([...catalog, catalog[0]]),
     /duplicate routes/,
   );
+});
+
+test('preset categories preserve shared memberships across filtered sort orders', async () => {
+  const catalogModule = await loadTypeScriptModule('src/lib/ai-preset-catalog.ts');
+  const categoriesModule = await loadTypeScriptModule('src/lib/ai-preset-categories.ts', {
+    '@/lib/ai-preset-build-cache': { AI_PRESET_REVALIDATE_SECONDS: 3600 },
+    '@/lib/public-supabase': { postPublicSupabaseRpc: () => { throw new Error('Unexpected RPC'); } },
+  });
+  const catalog = [
+    { id: '1', slug: 'popular', name: 'Popular', featured_graphics: null, featured_graphics_alt: null, created_at: '2026-01-01T00:00:00Z' },
+    { id: '2', slug: 'new', name: 'New', featured_graphics: null, featured_graphics_alt: null, created_at: '2026-02-01T00:00:00Z' },
+    { id: '3', slug: 'other', name: 'Other', featured_graphics: null, featured_graphics_alt: null, created_at: '2026-03-01T00:00:00Z' },
+  ];
+  const categories = categoriesModule.parseAiPresetCategories([
+    { name: 'fashion', display_name: 'Fashion', kind: 'presets', sort_order: 60, preset_ids: ['2'] },
+    { name: 'more', display_name: 'More', kind: 'more', sort_order: 100, preset_ids: ['3'] },
+    { name: 'portrait', display_name: 'Portraits', kind: 'presets', sort_order: 50, preset_ids: ['1', '2'] },
+  ]);
+
+  assert.deepEqual(categories.map((category) => category.name), ['portrait', 'fashion', 'more']);
+  assert.deepEqual(
+    catalogModule.sortAiPresetCatalog(catalogModule.filterAiPresetCatalog(catalog, categories[0]), 'popular').map((preset) => preset.id),
+    ['1', '2'],
+  );
+  assert.deepEqual(
+    catalogModule.sortAiPresetCatalog(catalogModule.filterAiPresetCatalog(catalog, categories[0]), 'new').map((preset) => preset.id),
+    ['2', '1'],
+  );
+  assert.deepEqual(catalogModule.filterAiPresetCatalog(catalog, categories[1]).map((preset) => preset.id), ['2']);
+  assert.deepEqual(catalogModule.filterAiPresetCatalog(catalog, categories[2]).map((preset) => preset.id), ['3']);
+  assert.throws(() => categoriesModule.parseAiPresetCategories([...categories, categories[0]]), /duplicate names/);
+  assert.throws(() => categoriesModule.parseAiPresetCategories([{ ...categories[0], kind: 'guides' }]), /invalid data/);
+});
+
+test('missing preset categories RPC blocks production builds but allows local development', async (t) => {
+  const warning = t.mock.method(console, 'warn', () => {});
+  const categoriesModule = await loadTypeScriptModule('src/lib/ai-preset-categories.ts', {
+    '@/lib/ai-preset-build-cache': { AI_PRESET_REVALIDATE_SECONDS: 3600 },
+    '@/lib/public-supabase': {
+      postPublicSupabaseRpc: () => Response.json({ code: 'PGRST202' }, { status: 404 }),
+    },
+  });
+  const originalNodeEnv = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = 'production';
+    await assert.rejects(
+      categoriesModule.fetchAiPresetCategories('en'),
+      /Apply 20261112090000_list_landing_preset_categories\.sql before building/,
+    );
+    process.env.NODE_ENV = 'development';
+    assert.deepEqual(await categoriesModule.fetchAiPresetCategories('en'), []);
+    assert.equal(warning.mock.callCount(), 1);
+  } finally {
+    process.env.NODE_ENV = originalNodeEnv;
+  }
 });
 
 test('preset lists and detail buttons omit credit prices', async () => {
