@@ -150,7 +150,16 @@ export default async function AiPresetPage({ locale, preset }: Props) {
             </PresetExperimentLink>
 
             <div className="flex w-full max-w-[420px] shrink-0 flex-col gap-3">
-              <PresetAppLinks presetId={preset.id} label={t('openInApp')} pagePath={localePath(locale, `/presets/${preset.slug}/`)} />
+              <PresetAppLinks
+                presetId={preset.id}
+                label={t('openInApp')}
+                pagePath={localePath(locale, `/presets/${preset.slug}/`)}
+                openOnPhoneLabel={t('openOnPhone')}
+                scanTitle={t('scanTitle')}
+                scanDescription={t('scanDescription', { name: preset.name })}
+                installHint={t('installHint')}
+                closeLabel={t('closeQr')}
+              />
               <PresetExperimentLink
                 href={appUrl}
                 className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-base font-semibold text-on-primary transition hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"

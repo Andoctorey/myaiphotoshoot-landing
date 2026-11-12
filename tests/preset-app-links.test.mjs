@@ -57,9 +57,91 @@ test('mobile detection supports iPad desktop user agents and leaves desktop on w
 test('every landing locale includes the secondary action', async () => {
   for (const locale of ['en', 'zh', 'hi', 'es', 'de', 'ja', 'ru', 'fr', 'ar']) {
     const messages = JSON.parse(await readFile(new URL(`../messages/${locale}/index.json`, import.meta.url), { encoding: 'utf8' }));
-    assert.equal(typeof messages.presets.openInApp, 'string', locale);
-    assert.ok(messages.presets.openInApp.trim(), locale);
+    for (const key of ['openInApp', 'openOnPhone', 'scanTitle', 'scanDescription', 'installHint', 'closeQr']) {
+      assert.equal(typeof messages.presets[key], 'string', `${locale}: ${key}`);
+      assert.ok(messages.presets[key].trim(), `${locale}: ${key}`);
+    }
+    assert.ok(messages.presets.scanDescription.includes('{name}'), locale);
   }
+});
+
+test('desktop opens a QR dialog for the assigned preset and closes it when the assignment becomes pending', async () => {
+  const require = createRequire(import.meta.url);
+  const states = [], effects = [], scheduled = [];
+  let stateIndex = 0, effectIndex = 0, clicked = 0, opened = 0, closed = 0;
+  let preset = { appUrl: 'https://app.myaiphotoshoot.com/#preset/anime', locale: 'en', resolved: false, pending: false, trackClick: () => clicked++ };
+  const dialogRef = { current: {
+    open: false,
+    showModal() { this.open = true; opened++; },
+    close() { this.open = false; closed++; },
+  } };
+  const window = new EventTarget();
+  const events = [];
+  window.gtag = (...event) => events.push(event);
+  const react = {
+    useRef() { return dialogRef; },
+    useState(initial) {
+      const index = stateIndex++;
+      if (!(index in states)) states[index] = initial;
+      return [states[index], value => { states[index] = value; }];
+    },
+    useEffect(callback, deps) {
+      const index = effectIndex++;
+      if (!effects[index] || deps.some((value, i) => value !== effects[index].deps[i])) scheduled.push(() => {
+        effects[index]?.cleanup?.();
+        effects[index] = { deps, cleanup: callback() };
+      });
+    },
+  };
+  const dependencies = {
+    react,
+    '@heroicons/react/24/outline': { DevicePhoneMobileIcon: () => null },
+    'qrcode.react': { QRCodeSVG: () => null },
+    '@/components/ui/LoadingSpinner': { ButtonSpinner: () => null },
+    '@/components/ui/PlatformIcons': { StoreIcon: () => null },
+    '@/components/layout/AndroidInstallLink': { usePageAndroidInstallLink() {} },
+    '@/lib/analytics': { withCurrentAttribution: url => url },
+    '@/lib/landing-handoff': { LANDING_HANDOFF_UPDATED: 'landing-handoff-updated' },
+    '@/lib/app-links': links,
+    './PresetExperiment': { usePresetExperiment: () => preset },
+  };
+  const compiledModule = { exports: {} };
+  const componentSource = await readFile(new URL('../src/components/presets/PresetAppLinks.tsx', import.meta.url), { encoding: 'utf8' });
+  const compiledComponent = ts.transpileModule(componentSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  new Function('module', 'exports', 'require', 'navigator', 'window', 'console', compiledComponent)(
+    compiledModule, compiledModule.exports, name => dependencies[name] ?? require(name),
+    { userAgent: 'Mozilla Macintosh Safari', maxTouchPoints: 0 }, window, { info() {} },
+  );
+  const render = () => {
+    stateIndex = effectIndex = 0;
+    return compiledModule.exports.default({
+      presetId: 'preset-id', label: 'Open in app', pagePath: '/presets/anime/',
+      openOnPhoneLabel: 'Open on phone', scanTitle: 'Scan to open in app',
+      scanDescription: 'Scan with your phone’s camera to open Anime in My AI Photoshoot.',
+      installHint: 'Don’t have the app? The link will show download options.', closeLabel: 'Close',
+    });
+  };
+  const flush = () => { while (scheduled.length) scheduled.shift()(); };
+  assert.equal(render(), null);
+  flush();
+  const waiting = render();
+  assert.equal(waiting.props.children[0].props.disabled, true);
+  preset = { ...preset, resolved: true, appUrl: `https://app.myaiphotoshoot.com/#preset/anime~${assignment}` };
+  render(); flush();
+  const ready = render();
+  const [button, dialog] = ready.props.children;
+  flush();
+  assert.equal(button.props.children[1], 'Open on phone');
+  assert.equal(button.props.disabled, false);
+  assert.equal(dialog.props.children[2].props.children.props.value, `https://app.myaiphotoshoot.com/open/preset/anime~${assignment}/?locale=en`);
+  button.props.onClick();
+  assert.equal(opened, 1);
+  assert.equal(clicked, 1);
+  assert.equal(events[0][1], 'preset_app_qr_open');
+  preset = { ...preset, resolved: false, pending: true };
+  render(); flush();
+  assert.equal(closed, 1);
+  assert.equal(dialogRef.current.open, false);
 });
 
 for (const userAgent of ['iPhone', 'Android Chrome']) test(`app action waits for the current assignment and never reuses a stale link on ${userAgent}`, async () => {
@@ -73,6 +155,7 @@ for (const userAgent of ['iPhone', 'Android Chrome']) test(`app action waits for
   let installTarget;
   let preset = { appUrl: 'https://app.myaiphotoshoot.com/#preset/anime', locale: 'en', resolved: false, pending: false, trackClick: () => clicked++ };
   const react = {
+    useRef(initial) { return { current: initial }; },
     useState(initial) {
       const index = stateIndex++;
       if (!(index in states)) states[index] = initial;
@@ -111,7 +194,12 @@ for (const userAgent of ['iPhone', 'Android Chrome']) test(`app action waits for
   const component = (await load('src/components/presets/PresetAppLinks.tsx')).default;
   const render = () => {
     stateIndex = effectIndex = 0;
-    return component({ presetId: 'preset-id', label: 'Open in app', pagePath: '/presets/anime/' });
+    return component({
+      presetId: 'preset-id', label: 'Open in app', pagePath: '/presets/anime/',
+      openOnPhoneLabel: 'Open on phone', scanTitle: 'Scan to open in app',
+      scanDescription: 'Scan with your phone’s camera to open Anime in My AI Photoshoot.',
+      installHint: 'Don’t have the app? The link will show download options.', closeLabel: 'Close',
+    });
   };
   const flush = () => { while (scheduled.length) scheduled.shift()(); };
   assert.equal(render(), null);
