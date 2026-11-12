@@ -40,7 +40,7 @@
     "sortNewest": "Newest",
     "sortError": "Could not change the sorting. Please try again.",
     "title": "AI Photo Presets",
-    "breadcrumb": "AI Presets",
+    "breadcrumb": "Presets",
     "eyebrow": "Quick Presets",
     "heading": "AI photo presets for quick transformations",
     "description": "Choose an AI photo preset, add the required photos, and create a new look or scene. Most presets use one photo; some need more than one.",
