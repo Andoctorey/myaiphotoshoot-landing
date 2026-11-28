@@ -51,6 +51,19 @@ deploy proxy: `worker/`; export processing/checks: `scripts/`, `tests/`.
   scope. Avoid implementation-mirroring, framework-behavior, and coverage-only tests.
 - Run relevant checks within the restrictions above. Repeat or broaden only for new changes,
   failures, or unresolved concerns; report checks not run.
+- For developer-led UI validation, give short steps ending at an observable checkpoint and
+  distinguish the developer's report from logs or other captured evidence.
 - Use relevant `test:*` scripts from `package.json` and `npx tsc --noEmit` for TypeScript checks.
 - `npm run build` runs suites, fetches content, and processes the export; use it for export changes,
   not documentation edits. Never use submission/deployment scripts as checks.
+
+## Agent workflows
+
+Open the relevant guide when the task calls for it.
+
+- [Polish diff](agents/polish-diff.md) for focused cleanup before handoff.
+- [Code review](agents/code-review.md) for actionable findings and meaningful coverage gaps.
+
+Scope both workflows to changes made in the current chat. For cross-repository work, read
+the sibling's `AGENTS.md` and trace the contract through its implementation and callers at
+the relevant ref. Explain intentional platform differences.
