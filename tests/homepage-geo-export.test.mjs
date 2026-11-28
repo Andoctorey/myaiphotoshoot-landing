@@ -107,6 +107,7 @@ test('every exported preset catalog entry has a matching static detail page', as
     'has_active_test',
     'id',
     'name',
+    'output_type',
     'slug',
   ];
 
@@ -125,6 +126,7 @@ test('every exported preset catalog entry has a matching static detail page', as
     for (const preset of catalog) {
       assert.deepEqual(Object.keys(preset).sort(), expectedKeys);
       assert.equal(typeof preset.has_active_test, 'boolean');
+      assert.ok(['photo', 'gif', 'video'].includes(preset.output_type));
       const localizedDetailPath = path.join(
         outputRoot,
         locale,

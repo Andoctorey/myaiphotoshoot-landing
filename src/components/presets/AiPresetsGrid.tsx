@@ -13,7 +13,7 @@ import {
 } from '@/lib/ai-preset-catalog';
 import type { AiPresetCategory } from '@/lib/ai-preset-categories';
 import { aiPresetsPagePath, type AiPresetsPage } from '@/lib/ai-presets-shared';
-import type { AiPreset } from '@/types/ai-preset';
+import { isPhotoPreset } from '@/types/ai-preset';
 import { localePath } from '@/lib/seo';
 import {
   clearPresetAssignments,
@@ -25,7 +25,7 @@ import PresetGridImage from './PresetGridImage';
 
 type Props = {
   locale: string;
-  initialPage: AiPresetsPage;
+  initialPage: Pick<AiPresetsPage, 'page' | 'pageSize' | 'hasNextPage'> & { presets: GridPreset[] };
   categories: AiPresetCategory[];
   title: string;
   description: string;
@@ -33,7 +33,8 @@ type Props = {
 };
 
 type PresetSort = AiPresetCatalogSort;
-type PreviewPreset = AiPreset & { previewResolved?: boolean };
+type GridPreset = Omit<AiPresetCatalogEntry, 'created_at'>;
+type PreviewPreset = GridPreset & { previewResolved?: boolean };
 
 function updateViewUrl(locale: string, sort: PresetSort, category: AiPresetCategory | null) {
   const url = new URL(localePath(locale, '/presets/'), window.location.origin);
@@ -54,7 +55,7 @@ function catalogPage(
   offset: number,
   sort: PresetSort,
   category: AiPresetCategory | null,
-): { presets: AiPreset[]; totalCount: number } {
+): { presets: GridPreset[]; totalCount: number } {
   const sorted = sortAiPresetCatalog(filterAiPresetCatalog(catalog, category), sort);
   return {
     presets: sorted.slice(offset, offset + pageSize),
@@ -62,23 +63,23 @@ function catalogPage(
   };
 }
 
-async function assignedPreviews(presets: AiPreset[]): Promise<PreviewPreset[]> {
+async function assignedPreviews(presets: GridPreset[]): Promise<PreviewPreset[]> {
   const originals = presets.map((preset) => ({ ...preset, previewResolved: true }));
   const consent = readPresetExperimentConsent();
   if (consent === 'rejected') return originals;
   try {
-    await resolvePresetAssignments(presets.map((preset) => preset.id));
+    await resolvePresetAssignments(presets.filter(isPhotoPreset).map((preset) => preset.id));
   } catch (error) {
     console.warn('Using original preset grid previews', error);
   }
   if (readPresetExperimentConsent() === 'rejected') return originals;
   return originals.map((preset) => {
+    if (!isPhotoPreset(preset)) return preset;
     const assignment = readPresetAssignment(preset.id);
     return assignment ? {
       ...preset,
       featured_graphics: assignment.featured_graphics,
       featured_graphics_alt: assignment.featured_graphics_alt,
-      cost_credits: assignment.cost_credits ?? preset.cost_credits,
     } : preset;
   });
 }
@@ -348,7 +349,7 @@ export default function AiPresetsGrid({
           {presets.map((preset) => (
             <Link
               key={preset.id}
-              data-preset-test-id={preset.id}
+              data-preset-test-id={isPhotoPreset(preset) ? preset.id : undefined}
               href={localePath(locale, `/presets/${preset.slug}/`)}
               className="group block min-w-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
             >

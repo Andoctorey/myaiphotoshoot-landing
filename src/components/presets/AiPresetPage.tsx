@@ -1,4 +1,5 @@
 import { PresetExperimentProvider, PresetExperimentImage, PresetExperimentLink } from './PresetExperiment';
+import Image from 'next/image';
 import Link from 'next/link';
 import PresetAppLinks from './PresetAppLinks';
 import { WebIcon } from '@/components/ui/PlatformIcons';
@@ -6,7 +7,7 @@ import { getTranslations } from 'next-intl/server';
 import { buildPresetAppUrl, buildPresetDescription } from '@/lib/ai-presets';
 import { canonicalUrl, localePath } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
-import type { AiPreset } from '@/types/ai-preset';
+import { isPhotoPreset, type AiPreset } from '@/types/ai-preset';
 
 type Props = {
   locale: string;
@@ -28,6 +29,9 @@ export default async function AiPresetPage({ locale, preset }: Props) {
   const appUrl = buildPresetAppUrl(preset.slug);
   const imageUrls = preset.featured_graphics ? [preset.featured_graphics] : [];
   const imageAlt = preset.featured_graphics_alt?.trim() || t('imageAlt', { name: preset.name });
+  const photoPreset = isPhotoPreset(preset);
+  const videoPreview = preset.output_type === 'video' ? preset.video_preview_url : null;
+  const mediaSizes = '(min-width: 816px) 768px, (min-width: 640px) calc(100vw - 48px), calc(100vw - 32px)';
   const introParagraphs = splitParagraphs(preset.seo_intro);
   const seoSections = preset.seo_sections ?? [];
   const faqItems = preset.faqs ?? [];
@@ -88,8 +92,8 @@ export default async function AiPresetPage({ locale, preset }: Props) {
   };
 
   return (
-    <PresetExperimentProvider key={preset.id} presetId={preset.id} appUrl={appUrl} image={preset.featured_graphics || ''} alt={imageAlt} locale={locale}>
-    <div data-preset-test-id={preset.id} className="min-h-screen bg-gray-50 dark:bg-gray-950">
+    <PresetExperimentProvider key={preset.id} presetId={preset.id} appUrl={appUrl} image={preset.featured_graphics || ''} alt={imageAlt} locale={locale} enabled={photoPreset}>
+    <div data-preset-test-id={photoPreset ? preset.id : undefined} className="min-h-screen bg-gray-50 dark:bg-gray-950">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       <noscript>
         <style>{`
@@ -131,23 +135,43 @@ export default async function AiPresetPage({ locale, preset }: Props) {
               ) : null}
             </div>
 
-            <PresetExperimentLink
-              href={appUrl}
-              aria-label={tryPresetLabel}
-              className="relative block min-h-0 w-full flex-1 rounded-[28px] outline-offset-4 focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              {preset.featured_graphics ? (
-                <PresetExperimentImage
-                  fill
-                  sizes="(min-width: 816px) 768px, (min-width: 640px) calc(100vw - 48px), calc(100vw - 32px)"
-                  className="object-contain"
-                />
-              ) : (
-                <div className="absolute inset-0 m-auto flex h-full max-h-64 w-full max-w-64 items-center justify-center rounded-[28px] bg-gray-100 text-6xl font-semibold text-gray-400 dark:bg-gray-900 dark:text-gray-600">
-                  {preset.name.charAt(0).toUpperCase()}
-                </div>
-              )}
-            </PresetExperimentLink>
+            {videoPreview ? (
+              <div className="flex min-h-0 w-full flex-1 justify-center">
+                <video
+                  aria-label={preset.name}
+                  className="block h-full w-auto max-w-full rounded-[28px] object-contain outline-offset-4 focus-visible:outline-2 focus-visible:outline-primary"
+                  poster={preset.featured_graphics ?? undefined}
+                  controls
+                  muted
+                  playsInline
+                  preload="none"
+                >
+                  <source src={videoPreview} type="video/mp4" />
+                </video>
+              </div>
+            ) : (
+              <PresetExperimentLink
+                href={appUrl}
+                aria-label={tryPresetLabel}
+                className="relative block min-h-0 w-full flex-1 rounded-[28px] outline-offset-4 focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                {preset.featured_graphics ? (
+                  !photoPreset ? (
+                    <Image
+                      src={preset.featured_graphics}
+                      alt={imageAlt}
+                      fill
+                      sizes={mediaSizes}
+                      className="object-contain"
+                    />
+                  ) : <PresetExperimentImage fill sizes={mediaSizes} className="object-contain" />
+                ) : (
+                  <div className="absolute inset-0 m-auto flex h-full max-h-64 w-full max-w-64 items-center justify-center rounded-[28px] bg-gray-100 text-6xl font-semibold text-gray-400 dark:bg-gray-900 dark:text-gray-600">
+                    {preset.name.charAt(0).toUpperCase()}
+                  </div>
+                )}
+              </PresetExperimentLink>
+            )}
 
             <div className="flex w-full max-w-[420px] shrink-0 flex-col gap-3">
               <PresetAppLinks

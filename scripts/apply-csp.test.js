@@ -30,6 +30,7 @@ test('policy blocks arbitrary inline scripts and allows analytics endpoints', ()
 
   assert.doesNotMatch(policy, /script-src[^;]*'unsafe-inline'/);
   assert.match(policy, /script-src 'self' 'sha256-test'/);
+  assert.match(policy, /media-src 'self' https:\/\/system-images\.b-cdn\.net[ ;]/);
   assert.match(policy, /https:\/\/\*\.google-analytics\.com/);
   assert.match(policy, /https:\/\/\*\.analytics\.google\.com/);
   assert.match(policy, /https:\/\/analytics\.google\.com/);
@@ -39,6 +40,22 @@ test('policy blocks arbitrary inline scripts and allows analytics endpoints', ()
   assert.doesNotMatch(policy, /https:\/\/\*\.tiktokw\.us/);
   assert.match(policy, /https:\/\/static\.cloudflareinsights\.com/);
   assert.match(policy, /https:\/\/cloudflareinsights\.com/);
+});
+
+test('adds only the configured HTTPS CDN origin alongside existing preset video assets', (t) => {
+  const previousCdn = process.env.BUNNY_SYSTEM_IMAGES_CDN_URL;
+  t.after(() => {
+    if (previousCdn === undefined) delete process.env.BUNNY_SYSTEM_IMAGES_CDN_URL;
+    else process.env.BUNNY_SYSTEM_IMAGES_CDN_URL = previousCdn;
+  });
+  process.env.BUNNY_SYSTEM_IMAGES_CDN_URL = 'https://media.example.test/assets/';
+  assert.match(buildPolicy('https://api.example.com', []),
+    /media-src 'self' https:\/\/system-images\.b-cdn\.net https:\/\/media\.example\.test;/);
+
+  for (const invalidCdn of ['http://media.example.test', 'https://*.example.test', 'https://me@media.example.test']) {
+    process.env.BUNNY_SYSTEM_IMAGES_CDN_URL = invalidCdn;
+    assert.throws(() => buildPolicy('https://api.example.com', []), /BUNNY_SYSTEM_IMAGES_CDN_URL/);
+  }
 });
 
 test('rejects non-HTTPS API URLs', () => {

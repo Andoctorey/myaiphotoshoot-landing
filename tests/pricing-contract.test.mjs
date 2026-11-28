@@ -12,6 +12,7 @@ import { createTranslator } from 'next-intl';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
+const presetVideoOrigins = require('../src/lib/preset-video-origins.cjs');
 const localeCodes = ['en', 'zh', 'hi', 'es', 'de', 'ja', 'ru', 'fr', 'ar'];
 const englishShareTitle = 'One AI Photoshoot. Every Version of You.';
 const englishShareDescription = 'Create realistic headshots, profile pictures, portraits, avatars, and new looks from your photo with My AI Photoshoot.';
@@ -35,6 +36,8 @@ async function readProjectFile(relativePath) {
  *   'src/lib/ai-preset-catalog.ts': typeof import('../src/lib/ai-preset-catalog'),
  *   'src/lib/ai-preset-categories.ts': typeof import('../src/lib/ai-preset-categories'),
  *   'src/lib/ai-presets.ts': typeof import('../src/lib/ai-presets'),
+ *   'src/types/ai-preset.ts': typeof import('../src/types/ai-preset'),
+ *   'src/components/presets/AiPresetPage.tsx': typeof import('../src/components/presets/AiPresetPage'),
  *   'src/lib/ai-masks.ts': typeof import('../src/lib/ai-masks'),
  *   'src/components/features/PricingOfferList.tsx': typeof import('../src/components/features/PricingOfferList')
  * }} TestModules
@@ -725,7 +728,9 @@ test('preset sorting and pagination use the static deployment catalog', async ()
 });
 
 test('preset catalog validation preserves popular order and sorts newest deterministically', async () => {
-  const catalogModule = await loadTypeScriptModule('src/lib/ai-preset-catalog.ts');
+  const catalogModule = await loadTypeScriptModule('src/lib/ai-preset-catalog.ts', {
+    '@/types/ai-preset': await loadTypeScriptModule('src/types/ai-preset.ts'),
+  });
   const catalog = [
     {
       id: '00000000-0000-0000-0000-000000000001',
@@ -741,6 +746,7 @@ test('preset catalog validation preserves popular order and sorts newest determi
       name: 'Newest',
       featured_graphics: 'https://cdn.myaiphotoshoot.com/newest.jpg',
       featured_graphics_alt: 'Newest preset',
+      output_type: 'video',
       created_at: '2026-02-01T00:00:00.000Z',
     },
     {
@@ -777,7 +783,9 @@ test('preset catalog validation preserves popular order and sorts newest determi
 });
 
 test('preset categories preserve shared memberships across filtered sort orders', async () => {
-  const catalogModule = await loadTypeScriptModule('src/lib/ai-preset-catalog.ts');
+  const catalogModule = await loadTypeScriptModule('src/lib/ai-preset-catalog.ts', {
+    '@/types/ai-preset': await loadTypeScriptModule('src/types/ai-preset.ts'),
+  });
   const categoriesModule = await loadTypeScriptModule('src/lib/ai-preset-categories.ts', {
     '@/lib/ai-preset-build-cache': { AI_PRESET_REVALIDATE_SECONDS: 3600 },
     '@/lib/public-supabase': { postPublicSupabaseRpc: () => { throw new Error('Unexpected RPC'); } },
@@ -875,6 +883,8 @@ test('homepage preset cards open detail pages while detail CTAs open the app in 
 test('preset detail pages normally receive content and pricing from one RPC and validate route identity', async () => {
   const calls = [];
   const aiPresets = await loadTypeScriptModule('src/lib/ai-presets.ts', {
+    '@/types/ai-preset': await loadTypeScriptModule('src/types/ai-preset.ts'),
+    '@/lib/preset-video-origins.cjs': presetVideoOrigins,
     './app-links': await loadTypeScriptModule('src/lib/app-links.ts'),
     '@/i18n/request': { defaultLocale: 'en', locales: ['en', 'de'] },
     '@/lib/ai-preset-build-cache': {
@@ -890,6 +900,9 @@ test('preset detail pages normally receive content and pricing from one RPC and 
     '@/lib/public-supabase': {
       postPublicSupabaseRpc: async (...args) => {
         calls.push(args);
+        if (args[0] === 'get_ai_preset_page_for_landing' && args[1].p_slug === 'legacy-preset') {
+          return Response.json({ code: 'PGRST202' }, { status: 404 });
+        }
         if (args[1].p_slug === 'missing') {
           return new Response('[]');
         }
@@ -927,7 +940,8 @@ test('preset detail pages normally receive content and pricing from one RPC and 
     /Failed to fetch AI preset "wrong-slug" for locale "de"/,
   );
   assert.deepEqual(calls, [
-    ['get_ai_preset_page', { p_slug: 'golden-hour', p_locale: 'de' }, 3600],
+    ['get_ai_preset_page_for_landing', { p_slug: 'golden-hour', p_locale: 'de' }, 3600],
+    ['get_ai_preset_page_for_landing', { p_slug: 'legacy-preset', p_locale: 'de' }, 3600],
     ['get_ai_preset_page', { p_slug: 'legacy-preset', p_locale: 'de' }, 3600],
     ['get_ai_preset', {
       p_identifier: 'legacy-preset',
@@ -935,19 +949,21 @@ test('preset detail pages normally receive content and pricing from one RPC and 
       p_max_input_photos: 14,
     }, 3600],
     ['get_ai_preset', { p_identifier: 'legacy-preset', p_locale: 'de' }, 3600],
-    ['get_ai_preset_page', { p_slug: 'missing', p_locale: 'de' }, 3600],
-    ['get_ai_preset_page', { p_slug: 'wrong-slug', p_locale: 'de' }, 3600],
+    ['get_ai_preset_page_for_landing', { p_slug: 'missing', p_locale: 'de' }, 3600],
+    ['get_ai_preset_page_for_landing', { p_slug: 'wrong-slug', p_locale: 'de' }, 3600],
   ]);
 });
 
-async function loadPresetCatalogApi(postPublicSupabaseRpc) {
+async function loadPresetCatalogApi(postPublicSupabaseRpc, storeAiPresetBuildSnapshot = async () => 'written') {
   return loadTypeScriptModule('src/lib/ai-presets.ts', {
+    '@/types/ai-preset': await loadTypeScriptModule('src/types/ai-preset.ts'),
+    '@/lib/preset-video-origins.cjs': presetVideoOrigins,
     './app-links': await loadTypeScriptModule('src/lib/app-links.ts'),
     '@/i18n/request': { defaultLocale: 'en', locales: ['en', 'de'] },
     '@/lib/ai-preset-build-cache': {
       AI_PRESET_REVALIDATE_SECONDS: 3600,
       readAiPresetBuildSnapshot: async () => null,
-      storeAiPresetBuildSnapshot: async () => 'written',
+      storeAiPresetBuildSnapshot,
     },
     '@/lib/ai-presets-shared': { AI_PRESETS_PAGE_SIZE: 12 },
     '@/lib/pricing': { CREDIT_USD_REFERENCE_VALUE: 0.03 },
@@ -955,6 +971,63 @@ async function loadPresetCatalogApi(postPublicSupabaseRpc) {
     '@/lib/seo': {},
   });
 }
+
+test('motion preset details render the GIF or a poster-backed player and retain the Try link', async (t) => {
+  const previousCdn = process.env.BUNNY_SYSTEM_IMAGES_CDN_URL;
+  t.after(() => {
+    if (previousCdn === undefined) delete process.env.BUNNY_SYSTEM_IMAGES_CDN_URL;
+    else process.env.BUNNY_SYSTEM_IMAGES_CDN_URL = previousCdn;
+  });
+  process.env.BUNNY_SYSTEM_IMAGES_CDN_URL = 'https://media.example.test/assets/';
+  const aiPresets = await loadPresetCatalogApi(() => { throw new Error('Unexpected RPC'); });
+  const { default: PresetPage } = await loadTypeScriptModule('src/components/presets/AiPresetPage.tsx', {
+    '@/types/ai-preset': await loadTypeScriptModule('src/types/ai-preset.ts'),
+    '@/lib/ai-presets': aiPresets,
+    '@/lib/seo': { canonicalUrl: (_locale, pathname) => `https://myaiphotoshoot.com${pathname}`, localePath: (_locale, pathname) => pathname },
+    '@/lib/json-ld': await loadTypeScriptModule('src/lib/json-ld.ts'),
+    '@/components/ui/PlatformIcons': { WebIcon: () => null },
+    'next-intl/server': { getTranslations: async () => (key) => key },
+    'next/link': { default: ({ children, ...props }) => createElement('a', props, children) },
+    'next/image': { default: ({ src, alt }) => createElement('img', { src, alt }) },
+    './PresetAppLinks': { default: () => null },
+    './PresetExperiment': {
+      PresetExperimentProvider: ({ children, enabled }) => {
+        assert.equal(enabled, false);
+        return children;
+      },
+      PresetExperimentImage: () => { throw new Error('Unexpected assigned motion preview'); },
+      PresetExperimentLink: ({ children, ...props }) => createElement('a', props, children),
+    },
+  });
+  const videoUrl = 'https://system-images.b-cdn.net/portrait.mp4';
+  const poster = 'https://system-images.b-cdn.net/portrait.jpg';
+  const gifUrl = 'https://system-images.b-cdn.net/animation.gif';
+  const videoPreset = aiPresets.normalizeAiPreset({
+    id: 'video', slug: 'living-portrait', name: 'Living Portrait', output_type: 'video',
+    featured_graphics: poster, video_preview_url: videoUrl,
+  });
+  const video = renderToStaticMarkup(await PresetPage({ locale: 'en', preset: videoPreset }));
+  assert.match(video, /<video[^>]*poster="https:\/\/system-images\.b-cdn\.net\/portrait\.jpg"[^>]*controls=""[^>]*preload="none"/);
+  assert.match(video, /<source src="https:\/\/system-images\.b-cdn\.net\/portrait\.mp4" type="video\/mp4"/);
+  assert.doesNotMatch(video, /<video[^>]*autoplay|data-preset-test-id/);
+  assert.match(video, /href="https:\/\/app\.myaiphotoshoot\.com\/#preset\/living-portrait"/);
+  assert.equal(aiPresets.normalizeAiPreset({ ...videoPreset, video_preview_url: 'https://other.example/portrait.mp4' }).video_preview_url, null);
+  const customVideo = aiPresets.normalizeAiPreset({
+    ...videoPreset,
+    featured_graphics: 'https://media.example.test/assets/portrait.jpg',
+    video_preview_url: 'https://media.example.test/assets/portrait.mp4',
+  });
+  const customPlayer = renderToStaticMarkup(await PresetPage({ locale: 'en', preset: customVideo }));
+  assert.match(customPlayer, /<video[^>]*poster="https:\/\/media\.example\.test\/assets\/portrait\.jpg"/);
+  assert.match(customPlayer, /<source src="https:\/\/media\.example\.test\/assets\/portrait\.mp4"/);
+
+  const gifPreset = aiPresets.normalizeAiPreset({
+    id: 'gif', slug: 'create-gif', name: 'Create Gif', output_type: 'gif', featured_graphics: gifUrl,
+  });
+  const gif = renderToStaticMarkup(await PresetPage({ locale: 'en', preset: gifPreset }));
+  assert.match(gif, /<img[^>]*src="https:\/\/system-images\.b-cdn\.net\/animation\.gif"/);
+  assert.doesNotMatch(gif, /<video|data-preset-test-id/);
+});
 
 test('preset list failures retain diagnostics in lenient fallbacks and causes in strict mode', async (t) => {
   const networkError = new TypeError('Connection reset');
@@ -1023,6 +1096,41 @@ test('landing build rejects failed RPCs and missing test flags without a legacy 
     });
     assert.equal(calls, 1, 'failure must not retry without multi-photo capability');
   }
+});
+
+test('a later mixed-catalog page failure leaves the build snapshot unwritten and retryable', async () => {
+  const rows = Array.from({ length: 106 }, (_, index) => ({
+    id: `preset-${index}`, slug: `preset-${index}`, name: `Preset ${index}`,
+    created_at: '2026-11-28T00:00:00Z', total_count: 106, has_active_test: false,
+    output_type: index === 101 ? 'gif' : index === 102 ? 'video' : 'photo',
+    video_preview_url: index === 102 ? 'https://system-images.b-cdn.net/portrait.mp4' : null,
+  }));
+  const requests = [];
+  const snapshots = new Map();
+  let failLaterPage = true;
+  const api = await loadPresetCatalogApi(async (_name, { p_locale, p_limit, p_offset }) => {
+    requests.push([p_locale, p_offset]);
+    if (failLaterPage && p_locale === 'en' && p_offset === 100) {
+      return new Response(null, { status: 503 });
+    }
+    return Response.json(rows.slice(p_offset, p_offset + p_limit));
+  }, async (locale, presets) => {
+    snapshots.set(locale, presets);
+    return 'written';
+  });
+
+  await assert.rejects(api.fetchAiPresetCatalog('en'), /locale "en", page 2/);
+  assert.deepEqual(requests, [['en', 0], ['en', 100]]);
+  assert.equal(snapshots.size, 0);
+
+  failLaterPage = false;
+  const catalog = await api.fetchAiPresetCatalog('en');
+  assert.deepEqual(requests.slice(2), [['en', 0], ['en', 100], ['de', 0], ['de', 100]]);
+  assert.deepEqual(catalog.map(({ slug, output_type }) => [slug, output_type]),
+    rows.map(({ slug, output_type }) => [slug, output_type]));
+  assert.deepEqual([...snapshots.keys()], ['en', 'de']);
+  assert.equal(snapshots.get('en')[102].video_preview_url, rows[102].video_preview_url);
+  assert.equal(catalog[102].video_preview_url, undefined);
 });
 
 test('mask catalogs request current KMP pricing and preserve the returned credit cost', async () => {

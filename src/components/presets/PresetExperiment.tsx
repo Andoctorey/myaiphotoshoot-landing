@@ -31,13 +31,14 @@ async function recordEvent(assignmentId: string, event: 'exposure' | 'click') {
   } catch (error) { console.warn('Preset experiment event was not recorded', { event, error }); }
 }
 
-export function PresetExperimentProvider({ presetId, appUrl, image, alt, locale, children }: {
-  presetId: string; appUrl: string; image: string; alt: string; locale: string; children: ReactNode;
+export function PresetExperimentProvider({ presetId, appUrl, image, alt, locale, enabled = true, children }: {
+  presetId: string; appUrl: string; image: string; alt: string; locale: string; enabled?: boolean; children: ReactNode;
 }) {
   const [assignment, setAssignment] = useState<PresetAssignment | null>(null);
   const [pending, setPending] = useState(false);
   const [resolved, setResolved] = useState(false);
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     let requestRevision = 0;
     const assign = async () => {
@@ -81,18 +82,21 @@ export function PresetExperimentProvider({ presetId, appUrl, image, alt, locale,
     window.addEventListener('consent-choice-changed', onConsent);
     window.addEventListener('storage', onStorage);
     return () => { cancelled = true; window.removeEventListener('consent-choice-changed', onConsent); window.removeEventListener('storage', onStorage); };
-  }, [presetId]);
+  }, [enabled, presetId]);
 
-  useEffect(() => { if (assignment) void recordEvent(assignment.assignment_id, 'exposure'); }, [assignment]);
+  const activeAssignment = enabled ? assignment : null;
+  useEffect(() => {
+    if (activeAssignment) void recordEvent(activeAssignment.assignment_id, 'exposure');
+  }, [activeAssignment]);
 
   return <Context.Provider value={{
-    appUrl: assignment ? `${appUrl}~${assignment.assignment_id}` : appUrl,
-    image: assignment?.featured_graphics || image,
-    alt: assignment?.featured_graphics_alt || alt,
+    appUrl: activeAssignment ? `${appUrl}~${activeAssignment.assignment_id}` : appUrl,
+    image: activeAssignment?.featured_graphics || image,
+    alt: activeAssignment?.featured_graphics_alt || alt,
     locale,
-    pending,
-    resolved,
-    trackClick: () => { if (assignment) void recordEvent(assignment.assignment_id, 'click'); },
+    pending: enabled && pending,
+    resolved: !enabled || resolved,
+    trackClick: () => { if (activeAssignment) void recordEvent(activeAssignment.assignment_id, 'click'); },
   }}>{children}</Context.Provider>;
 }
 

@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import { fetchAiPresets } from '@/lib/ai-presets';
 import { withCdnWidth } from '@/lib/image';
 import { localePath } from '@/lib/seo';
+import { isPhotoPreset } from '@/types/ai-preset';
 
 const FEATURED_PRESET_IDS = [
   'db8751e2-64e9-4b0c-986d-3661682aa6b7',
@@ -16,11 +17,12 @@ const FEATURED_PRESET_IDS = [
 const FALLBACK_PRESET_EXCLUSIONS = new Set(['minecraft-world', 'spider-man-trains']);
 
 export default async function HomePresets({ locale }: { locale: string }) {
-  const [t, allPresets] = await Promise.all([
+  const [t, catalog] = await Promise.all([
     getTranslations({ locale, namespace: 'presets' }),
     fetchAiPresets(locale),
   ]);
-  const presetsById = new Map(allPresets.map((preset) => [preset.id, preset]));
+  const photoPresets = catalog.filter(isPhotoPreset);
+  const presetsById = new Map(photoPresets.map((preset) => [preset.id, preset]));
   const featuredPresets = FEATURED_PRESET_IDS.flatMap((id) => {
     const preset = presetsById.get(id);
     return preset?.featured_graphics ? [preset] : [];
@@ -34,7 +36,7 @@ export default async function HomePresets({ locale }: { locale: string }) {
     ? featuredPresets
     : [
       ...featuredPresets,
-      ...allPresets.filter((preset) => preset.featured_graphics
+      ...photoPresets.filter((preset) => preset.featured_graphics
         && !featuredIds.has(preset.id)
         && !FALLBACK_PRESET_EXCLUSIONS.has(preset.slug)),
     ].slice(0, FEATURED_PRESET_IDS.length);

@@ -9,6 +9,7 @@ const {
   workerData,
 } = require('worker_threads');
 const { loadEnvConfig } = require('@next/env');
+const { presetVideoOrigins } = require('../src/lib/preset-video-origins.cjs');
 
 /** @typedef {{ fileCount: number, hashCount: number }} CspResult */
 
@@ -66,6 +67,7 @@ function buildPolicy(apiOrigin, hashes) {
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "img-src 'self' data: blob: https:",
+    `media-src 'self' ${presetVideoOrigins().join(' ')}`,
     "font-src 'self' data: https://fonts.gstatic.com",
     `connect-src 'self' ${apiOrigin} https://*.google-analytics.com https://*.analytics.google.com https://analytics.google.com https://*.googletagmanager.com https://www.google.com https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us https://challenges.cloudflare.com https://cloudflareinsights.com`,
     "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://challenges.cloudflare.com",

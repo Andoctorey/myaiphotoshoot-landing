@@ -1,7 +1,13 @@
 // Public subset of admin Preset plus public.list_ai_presets_for_landing and
-// public.get_ai_preset_page output.
+// public.get_ai_preset_page_for_landing output.
 // Keep in sync with myaiphotoshoot-admin/src/lib/presetService.ts and
 // myaiphotoshoot-functions migrations/RPCs that expose ai_presets to the landing site.
+export type AiPresetOutputType = 'photo' | 'gif' | 'video';
+
+export function isAiPresetOutputType(value: unknown): value is AiPresetOutputType {
+  return value === 'photo' || value === 'gif' || value === 'video';
+}
+
 export interface AiPreset {
   id: string;
   slug: string;
@@ -9,6 +15,8 @@ export interface AiPreset {
   subtitle?: string | null;
   featured_graphics?: string | null;
   featured_graphics_alt?: string | null;
+  output_type?: AiPresetOutputType;
+  video_preview_url?: string | null;
   has_active_test?: boolean;
   cost?: number | null;
   cost_credits?: number | null;
@@ -23,6 +31,10 @@ export interface AiPreset {
   created_at?: string | null;
   updated_at?: string | null;
   total_count?: number | null;
+}
+
+export function isPhotoPreset({ output_type }: Pick<AiPreset, 'output_type'>): boolean {
+  return output_type === undefined || output_type === 'photo';
 }
 
 export interface AiPresetSeoSection {

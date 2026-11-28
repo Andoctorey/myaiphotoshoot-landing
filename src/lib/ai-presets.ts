@@ -11,9 +11,10 @@ import {
 } from '@/lib/ai-presets-shared';
 import type { AiPresetCatalogEntry } from '@/lib/ai-preset-catalog';
 import { CREDIT_USD_REFERENCE_VALUE } from '@/lib/pricing';
+import { presetVideoOrigins } from '@/lib/preset-video-origins.cjs';
 import { postPublicSupabaseRpc } from '@/lib/public-supabase';
 import { buildAlternates, canonicalUrl, ogAlternateLocales, ogLocaleFromAppLocale } from '@/lib/seo';
-import type { AiPreset, AiPresetFaq, AiPresetSeoSection } from '@/types/ai-preset';
+import { isAiPresetOutputType, type AiPreset, type AiPresetFaq, type AiPresetSeoSection } from '@/types/ai-preset';
 
 export { AI_PRESETS_PAGE_SIZE, aiPresetsPagePath } from '@/lib/ai-presets-shared';
 export type { AiPresetsPage } from '@/lib/ai-presets-shared';
@@ -43,7 +44,8 @@ function isAiPresetRow(item: unknown): item is AiPreset {
   const record = item as Record<string, unknown>;
   return typeof record.id === 'string'
     && typeof record.slug === 'string'
-    && typeof record.name === 'string';
+    && typeof record.name === 'string'
+    && (record.output_type === undefined || isAiPresetOutputType(record.output_type));
 }
 
 function normalizePositiveInteger(value: number, fallback: number): number {
@@ -86,10 +88,12 @@ async function postAiPresetsRpc(body: Record<string, unknown>): Promise<Response
 }
 
 async function postAiPresetLookupRpc(slug: string, locale: string): Promise<Response> {
-  return postPublicSupabaseRpc('get_ai_preset_page', {
-    p_slug: slug,
-    p_locale: locale,
-  }, AI_PRESET_REVALIDATE_SECONDS);
+  const args = { p_slug: slug, p_locale: locale };
+  const response = await postPublicSupabaseRpc('get_ai_preset_page_for_landing', args, AI_PRESET_REVALIDATE_SECONDS);
+  if (response.status === 404) {
+    return postPublicSupabaseRpc('get_ai_preset_page', args, AI_PRESET_REVALIDATE_SECONDS);
+  }
+  return response;
 }
 
 async function postAiPresetPriceLookupRpc(
@@ -352,10 +356,22 @@ function deriveCreditCostFromUsd(costUsd: number | null): number | null {
   return normalizeCreditCost(Math.ceil(costUsd / CREDIT_USD_REFERENCE_VALUE));
 }
 
+function normalizeVideoPreviewUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const url = URL.parse(value);
+  return url?.protocol === 'https:'
+    && !url.username && !url.password
+    && url.pathname.toLowerCase().endsWith('.mp4')
+    && presetVideoOrigins().includes(url.origin)
+    ? url.href : null;
+}
+
 export function normalizeAiPreset(preset: AiPreset): AiPreset {
   const cost = normalizeCost(preset.cost);
   return {
     ...preset,
+    output_type: preset.output_type ?? 'photo',
+    video_preview_url: preset.output_type === 'video' ? normalizeVideoPreviewUrl(preset.video_preview_url) : null,
     cost,
     cost_credits: normalizeCreditCost(preset.cost_credits)
       ?? deriveCreditCostFromUsd(cost),
@@ -503,6 +519,7 @@ export async function fetchAiPresetCatalog(locale: string): Promise<AiPresetCata
       name: preset.name,
       featured_graphics: preset.featured_graphics ?? null,
       featured_graphics_alt: preset.featured_graphics_alt ?? null,
+      output_type: preset.output_type,
       has_active_test: preset.has_active_test === true,
       created_at: createdAt,
     };

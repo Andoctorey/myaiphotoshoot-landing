@@ -89,7 +89,20 @@ export default async function AiPresetsIndex({ locale, page = 1, pageData }: Pro
         <AiPresetsGrid
           key={`${locale}-${presetsPage.page}`}
           locale={locale}
-          initialPage={presetsPage}
+          initialPage={{
+            page: presetsPage.page,
+            pageSize: presetsPage.pageSize,
+            hasNextPage: presetsPage.hasNextPage,
+            presets: presets.map((preset) => ({
+              id: preset.id,
+              slug: preset.slug,
+              name: preset.name,
+              featured_graphics: preset.featured_graphics ?? null,
+              featured_graphics_alt: preset.featured_graphics_alt ?? null,
+              output_type: preset.output_type,
+              has_active_test: preset.has_active_test,
+            })),
+          }}
           categories={categories}
           title={title}
           description={description}

@@ -294,7 +294,7 @@ test('preset pages use middleware while SEO identity stays in the static page', 
   assert.match(page, /<PresetExperimentImage\b/);
   assert.doesNotMatch(page, /PresetExperimentPrice/);
   assert.match(page, /<noscript>\s*<style>/);
-  assert.match(page, /data-preset-test-id=\{preset.id}/);
+  assert.match(page, /data-preset-test-id=\{photoPreset \? preset\.id : undefined}/);
 });
 
 test('a preset page gets a first-paint preview in one backend call without changing canonical metadata', async (t) => {
@@ -513,9 +513,9 @@ async function clientHarness(t) {
     readAssignment: client.readPresetAssignment,
     clearAssignments: client.clearPresetAssignments,
     dispose: () => { for (const effect of effects) effect.cleanup?.(); },
-    render() {
+    render(enabled = true) {
       stateIndex = effectIndex = 0;
-      context = client.PresetExperimentProvider({ presetId, appUrl: 'https://app.example/#preset/portrait', image: 'https://example.com/main.jpg', alt: 'Main preview', locale: 'en', children: null }).props.value;
+      context = client.PresetExperimentProvider({ presetId, appUrl: 'https://app.example/#preset/portrait', image: 'https://example.com/main.jpg', alt: 'Main preview', locale: 'en', enabled, children: null }).props.value;
       while (scheduled.length) scheduled.shift()();
       return context;
     },
@@ -676,6 +676,27 @@ test('unmounting the detail page does not abort assignment needed by the grid', 
   await grid;
   assert.equal(fetch.mock.callCount(), 1);
   assert.deepEqual(client.readAssignment(presetId), assignment);
+});
+
+test('motion previews use the original links even when an earlier assignment resolves late', async (t) => {
+  let complete;
+  const fetch = t.mock.method(globalThis, 'fetch', () => new Promise((resolve) => { complete = resolve; }));
+  const client = await clientHarness(t);
+  const originalUrl = 'https://app.example/#preset/portrait';
+  assert.equal(client.render(false).resolved, true);
+  assert.equal(client.link().props.href, originalUrl);
+  assert.equal(fetch.mock.callCount(), 0);
+
+  client.render();
+  assert.equal(client.render().pending, true);
+  assert.equal(client.render(false).pending, false);
+  complete(Response.json(assignment));
+  await settle();
+
+  assert.equal(client.render(false).image, 'https://example.com/main.jpg');
+  assert.equal(client.link().props.href, originalUrl);
+  client.link().props.onClick({ defaultPrevented: false });
+  assert.equal(fetch.mock.callCount(), 1, 'the late assignment records neither exposure nor click');
 });
 
 test('assignment and app links activate without waiting for image loading', async (t) => {
