@@ -306,6 +306,7 @@ test('all locales provide the repositioned copy used by the UI', async () => {
     'pageCopy.useCases.intro',
     'pageCopy.useCases.metaTitle',
     'pageCopy.useCases.metaDescription',
+    'presets.videoPreset',
     'pricing.referenceDisclosure',
     'pricing.subscription.expiry',
     'pricing.packs.expiry',

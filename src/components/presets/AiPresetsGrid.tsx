@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { VideoCameraIcon } from '@heroicons/react/24/solid';
 import {
   aiPresetCatalogPath,
   filterAiPresetCatalog,
@@ -374,6 +375,12 @@ export default function AiPresetsGrid({
                 <h2 className="absolute inset-x-0 bottom-0 line-clamp-2 p-2 text-base font-bold leading-tight text-white [overflow-wrap:anywhere]">
                   {preset.name}
                 </h2>
+                {preset.output_type === 'video' && (
+                  <span className="pointer-events-none absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-black/70 text-white">
+                    <VideoCameraIcon aria-hidden="true" className="size-4" />
+                    <span className="sr-only">{t('videoPreset')}</span>
+                  </span>
+                )}
               </div>
             </Link>
           ))}

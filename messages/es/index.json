@@ -49,6 +49,7 @@
     "description": "Elige un preset de fotos con IA, añade las fotos necesarias y crea un nuevo look o una escena. La mayoría solo necesita una foto; algunos requieren varias.",
     "empty": "Aún no hay presets de IA publicados.",
     "quickPreset": "Preset rápido de IA",
+    "videoPreset": "Preset de vídeo",
     "tryPreset": "Probar en la web",
     "openInApp": "Abrir en la app",
     "openOnPhone": "Abrir en el teléfono",

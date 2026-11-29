@@ -49,6 +49,7 @@
     "description": "Choose an AI photo preset, add the required photos, and create a new look or scene. Most presets use one photo; some need more than one.",
     "empty": "No AI presets are published yet.",
     "quickPreset": "Quick AI preset",
+    "videoPreset": "Video preset",
     "tryPreset": "Try on web",
     "openInApp": "Open in app",
     "openOnPhone": "Open on phone",

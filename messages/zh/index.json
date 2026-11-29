@@ -49,6 +49,7 @@
     "description": "选择 AI 照片预设，添加所需照片，生成新造型或场景。大多数预设只需一张照片，有些则需要多张。",
     "empty": "暂无已发布的 AI 预设。",
     "quickPreset": "快速 AI 预设",
+    "videoPreset": "视频预设",
     "tryPreset": "在网页上试用",
     "openInApp": "在应用中打开",
     "openOnPhone": "在手机上打开",
