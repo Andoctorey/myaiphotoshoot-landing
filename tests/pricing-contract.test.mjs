@@ -748,6 +748,7 @@ test('preset catalog validation preserves popular order and sorts newest determi
       featured_graphics: 'https://cdn.myaiphotoshoot.com/newest.jpg',
       featured_graphics_alt: 'Newest preset',
       output_type: 'video',
+      has_video_preview: true,
       created_at: '2026-02-01T00:00:00.000Z',
     },
     {
@@ -767,6 +768,9 @@ test('preset catalog validation preserves popular order and sorts newest determi
   }
   assert.throws(() => catalogModule.parseAiPresetCatalog([
     { ...catalog[0], has_active_test: 'false' },
+  ]), /invalid data/);
+  assert.throws(() => catalogModule.parseAiPresetCatalog([
+    { ...catalog[1], has_video_preview: 'false' },
   ]), /invalid data/);
   assert.deepEqual(
     catalogModule.sortAiPresetCatalog(catalog, 'popular').map((preset) => preset.slug),
@@ -1103,8 +1107,10 @@ test('a later mixed-catalog page failure leaves the build snapshot unwritten and
   const rows = Array.from({ length: 106 }, (_, index) => ({
     id: `preset-${index}`, slug: `preset-${index}`, name: `Preset ${index}`,
     created_at: '2026-11-28T00:00:00Z', total_count: 106, has_active_test: false,
-    output_type: index === 101 ? 'gif' : index === 102 ? 'video' : 'photo',
-    video_preview_url: index === 102 ? 'https://system-images.b-cdn.net/portrait.mp4' : null,
+    output_type: index === 101 ? 'gif' : [102, 103].includes(index) ? 'video' : 'photo',
+    video_preview_url: index === 102
+      ? 'https://system-images.b-cdn.net/portrait.mp4'
+      : index === 103 ? 'http://system-images.b-cdn.net/portrait.mp4' : null,
   }));
   const requests = [];
   const snapshots = new Map();
@@ -1131,6 +1137,7 @@ test('a later mixed-catalog page failure leaves the build snapshot unwritten and
     rows.map(({ slug, output_type }) => [slug, output_type]));
   assert.deepEqual([...snapshots.keys()], ['en', 'de']);
   assert.equal(snapshots.get('en')[102].video_preview_url, rows[102].video_preview_url);
+  assert.deepEqual(catalog.slice(101, 104).map((preset) => preset.has_video_preview), [false, true, false]);
   assert.equal(catalog[102].video_preview_url, undefined);
 });
 

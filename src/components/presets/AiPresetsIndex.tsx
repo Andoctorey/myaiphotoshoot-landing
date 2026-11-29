@@ -5,6 +5,7 @@ import { fetchAiPresetCategories } from '@/lib/ai-preset-categories';
 import {
   aiPresetsPagePath,
   fetchAiPresetsPage,
+  toAiPresetCard,
   type AiPresetsPage,
 } from '@/lib/ai-presets';
 import { canonicalUrl, localePath } from '@/lib/seo';
@@ -93,15 +94,7 @@ export default async function AiPresetsIndex({ locale, page = 1, pageData }: Pro
             page: presetsPage.page,
             pageSize: presetsPage.pageSize,
             hasNextPage: presetsPage.hasNextPage,
-            presets: presets.map((preset) => ({
-              id: preset.id,
-              slug: preset.slug,
-              name: preset.name,
-              featured_graphics: preset.featured_graphics ?? null,
-              featured_graphics_alt: preset.featured_graphics_alt ?? null,
-              output_type: preset.output_type,
-              has_active_test: preset.has_active_test,
-            })),
+            presets: presets.map(toAiPresetCard),
           }}
           categories={categories}
           title={title}

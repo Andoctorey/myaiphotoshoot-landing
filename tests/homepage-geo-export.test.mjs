@@ -105,6 +105,7 @@ test('every exported preset catalog entry has a matching static detail page', as
     'featured_graphics',
     'featured_graphics_alt',
     'has_active_test',
+    'has_video_preview',
     'id',
     'name',
     'output_type',
@@ -126,6 +127,7 @@ test('every exported preset catalog entry has a matching static detail page', as
     for (const preset of catalog) {
       assert.deepEqual(Object.keys(preset).sort(), expectedKeys);
       assert.equal(typeof preset.has_active_test, 'boolean');
+      assert.equal(typeof preset.has_video_preview, 'boolean');
       assert.ok(['photo', 'gif', 'video'].includes(preset.output_type));
       const localizedDetailPath = path.join(
         outputRoot,
@@ -134,7 +136,8 @@ test('every exported preset catalog entry has a matching static detail page', as
         preset.slug,
         'index.html',
       );
-      await readFile(localizedDetailPath, { encoding: 'utf8' });
+      const detail = await readFile(localizedDetailPath, { encoding: 'utf8' });
+      assert.equal(/<video\b/.test(detail), preset.has_video_preview, `${locale}/${preset.slug} video preview differs from its catalog card`);
       if (locale === 'en') {
         await readFile(path.join(outputRoot, 'presets', preset.slug, 'index.html'), { encoding: 'utf8' });
       }

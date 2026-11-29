@@ -502,6 +502,19 @@ export async function fetchAiPresetSlugs(
   return uniqueSlugs;
 }
 
+export function toAiPresetCard(preset: AiPreset): Omit<AiPresetCatalogEntry, 'created_at'> {
+  return {
+    id: preset.id,
+    slug: preset.slug,
+    name: preset.name,
+    featured_graphics: preset.featured_graphics ?? null,
+    featured_graphics_alt: preset.featured_graphics_alt ?? null,
+    output_type: preset.output_type,
+    has_video_preview: preset.output_type === 'video' && Boolean(preset.video_preview_url),
+    has_active_test: preset.has_active_test === true,
+  };
+}
+
 export async function fetchAiPresetCatalog(locale: string): Promise<AiPresetCatalogEntry[]> {
   const presets = (await prepareAiPresetBuildSnapshots(locales)).get(locale);
   if (!presets) {
@@ -514,13 +527,7 @@ export async function fetchAiPresetCatalog(locale: string): Promise<AiPresetCata
       throw new Error(`AI preset "${preset.slug}" has no valid creation date.`);
     }
     return {
-      id: preset.id,
-      slug: preset.slug,
-      name: preset.name,
-      featured_graphics: preset.featured_graphics ?? null,
-      featured_graphics_alt: preset.featured_graphics_alt ?? null,
-      output_type: preset.output_type,
-      has_active_test: preset.has_active_test === true,
+      ...toAiPresetCard(preset),
       created_at: createdAt,
     };
   });

@@ -8,6 +8,7 @@ export interface AiPresetCatalogEntry {
   featured_graphics: string | null;
   featured_graphics_alt: string | null;
   output_type?: AiPresetOutputType;
+  has_video_preview?: boolean;
   has_active_test?: boolean;
   created_at: string;
 }
@@ -35,6 +36,7 @@ function isCatalogEntry(value: unknown): value is AiPresetCatalogEntry {
     && Number.isFinite(Date.parse(entry.created_at))
     && isNullableString(entry.featured_graphics)
     && (entry.output_type === undefined || isAiPresetOutputType(entry.output_type))
+    && (entry.has_video_preview === undefined || typeof entry.has_video_preview === 'boolean')
     && (entry.has_active_test === undefined || typeof entry.has_active_test === 'boolean')
     && isNullableString(entry.featured_graphics_alt);
 }
