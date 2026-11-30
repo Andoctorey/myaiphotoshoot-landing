@@ -32,6 +32,16 @@
     }
   },
   "presets": {
+    "preview": {
+      "photo": "Foto",
+      "gif": "GIF",
+      "video": "Video",
+      "photos": "{count, plural, one {# Eingabefoto} other {# Eingabefotos}}",
+      "photoRange": "{min, number}–{max, number} Eingabefotos",
+      "duration": "{seconds, number} Sek.",
+      "credits": "{count, plural, one {# Credit} other {# Credits}}",
+      "exampleInput": "Originalfoto"
+    },
     "loadMore": "Mehr anzeigen",
     "loading": "Wird geladen…",
     "loadError": "Weitere Presets konnten nicht geladen werden. Bitte versuche es erneut.",

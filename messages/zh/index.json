@@ -32,6 +32,16 @@
     }
   },
   "presets": {
+    "preview": {
+      "photo": "照片",
+      "gif": "GIF",
+      "video": "视频",
+      "photos": "{count, number} 张输入照片",
+      "photoRange": "{min, number}–{max, number} 张输入照片",
+      "duration": "{seconds, number} 秒",
+      "credits": "{count, number} 点数",
+      "exampleInput": "原始照片"
+    },
     "loadMore": "显示更多",
     "loading": "加载中…",
     "loadError": "无法加载更多预设，请重试。",

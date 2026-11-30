@@ -32,6 +32,16 @@
     }
   },
   "presets": {
+    "preview": {
+      "photo": "फ़ोटो",
+      "gif": "GIF",
+      "video": "वीडियो",
+      "photos": "{count, number} इनपुट फ़ोटो",
+      "photoRange": "{min, number}–{max, number} इनपुट फ़ोटो",
+      "duration": "{seconds, number} सेकंड",
+      "credits": "{count, number} क्रेडिट",
+      "exampleInput": "मूल फ़ोटो"
+    },
     "loadMore": "और दिखाएँ",
     "loading": "लोड हो रहा है…",
     "loadError": "और प्रीसेट लोड नहीं हो सके। कृपया फिर से कोशिश करें।",

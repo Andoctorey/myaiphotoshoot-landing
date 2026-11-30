@@ -10,7 +10,7 @@ import {
   type PresetAssignment,
 } from '@/lib/preset-assignments';
 
-type ExperimentContext = { appUrl: string; image: string; alt: string; locale: string; pending: boolean; resolved: boolean; trackClick: () => void };
+type ExperimentContext = { appUrl: string; image: string; alt: string; locale: string; costCredits?: number | null; pending: boolean; resolved: boolean; trackClick: () => void };
 const Context = createContext<ExperimentContext | null>(null);
 
 export function usePresetExperiment() {
@@ -31,8 +31,9 @@ async function recordEvent(assignmentId: string, event: 'exposure' | 'click') {
   } catch (error) { console.warn('Preset experiment event was not recorded', { event, error }); }
 }
 
-export function PresetExperimentProvider({ presetId, appUrl, image, alt, locale, enabled = true, children }: {
-  presetId: string; appUrl: string; image: string; alt: string; locale: string; enabled?: boolean; children: ReactNode;
+export function PresetExperimentProvider({ presetId, appUrl, image, alt, locale, costCredits, enabled = true, children }: {
+  presetId: string; appUrl: string; image: string; alt: string; locale: string;
+  costCredits?: number | null; enabled?: boolean; children: ReactNode;
 }) {
   const [assignment, setAssignment] = useState<PresetAssignment | null>(null);
   const [pending, setPending] = useState(false);
@@ -94,6 +95,7 @@ export function PresetExperimentProvider({ presetId, appUrl, image, alt, locale,
     image: activeAssignment?.featured_graphics || image,
     alt: activeAssignment?.featured_graphics_alt || alt,
     locale,
+    costCredits: activeAssignment ? activeAssignment.cost_credits : costCredits,
     pending: enabled && pending,
     resolved: !enabled || resolved,
     trackClick: () => { if (activeAssignment) void recordEvent(activeAssignment.assignment_id, 'click'); },

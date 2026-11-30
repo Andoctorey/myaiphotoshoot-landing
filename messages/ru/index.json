@@ -32,6 +32,16 @@
     }
   },
   "presets": {
+    "preview": {
+      "photo": "Фото",
+      "gif": "GIF",
+      "video": "Видео",
+      "photos": "{count, plural, one {# исходное фото} few {# исходных фото} many {# исходных фото} other {# исходных фото}}",
+      "photoRange": "{min, number}–{max, number} исходных фото",
+      "duration": "{seconds, number} сек.",
+      "credits": "{count, plural, one {# кредит} few {# кредита} many {# кредитов} other {# кредита}}",
+      "exampleInput": "Исходное фото"
+    },
     "loadMore": "Показать ещё",
     "loading": "Загрузка…",
     "loadError": "Не удалось загрузить больше пресетов. Попробуйте ещё раз.",

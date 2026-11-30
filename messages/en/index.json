@@ -32,6 +32,16 @@
     }
   },
   "presets": {
+    "preview": {
+      "photo": "Photo",
+      "gif": "GIF",
+      "video": "Video",
+      "photos": "{count, plural, one {# input photo} other {# input photos}}",
+      "photoRange": "{min, number}–{max, number} input photos",
+      "duration": "{seconds, number} sec",
+      "credits": "{count, plural, one {# credit} other {# credits}}",
+      "exampleInput": "Example input"
+    },
     "loadMore": "Show more",
     "loading": "Loading…",
     "loadError": "Could not load more presets. Please try again.",

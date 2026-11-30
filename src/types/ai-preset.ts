@@ -17,6 +17,9 @@ export interface AiPreset {
   featured_graphics_alt?: string | null;
   output_type?: AiPresetOutputType;
   video_preview_url?: string | null;
+  video_duration_seconds?: number | null;
+  video_resolution?: string | null;
+  featured_example_input_url?: string | null;
   has_active_test?: boolean;
   cost?: number | null;
   cost_credits?: number | null;

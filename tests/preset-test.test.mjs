@@ -515,7 +515,7 @@ async function clientHarness(t) {
     dispose: () => { for (const effect of effects) effect.cleanup?.(); },
     render(enabled = true) {
       stateIndex = effectIndex = 0;
-      context = client.PresetExperimentProvider({ presetId, appUrl: 'https://app.example/#preset/portrait', image: 'https://example.com/main.jpg', alt: 'Main preview', locale: 'en', enabled, children: null }).props.value;
+      context = client.PresetExperimentProvider({ presetId, appUrl: 'https://app.example/#preset/portrait', image: 'https://example.com/main.jpg', alt: 'Main preview', locale: 'en', costCredits: 4, enabled, children: null }).props.value;
       while (scheduled.length) scheduled.shift()();
       return context;
     },
@@ -735,6 +735,7 @@ test('assignment and app links activate without waiting for image loading', asyn
   assert.equal(context.resolved, true);
   assert.equal(context.image, assignment.featured_graphics);
   assert.equal(context.alt, assignment.featured_graphics_alt);
+  assert.equal(context.costCredits, assignment.cost_credits);
   const loadingImage = client.image().props.children[1];
   assert.equal(loadingImage.props.src, assignment.featured_graphics);
   assert.match(loadingImage.props.className, /invisible/, 'a loaded main image cannot appear while B loads');
@@ -819,6 +820,7 @@ test('legacy assignment responses keep their assigned preview and app link', asy
   await settle();
   const context = client.render();
   assert.equal(context.image, assignment.featured_graphics);
+  assert.equal(context.costCredits, undefined);
   assert.equal(context.appUrl, `https://app.example/#preset/portrait~${assignment.assignment_id}`);
 });
 

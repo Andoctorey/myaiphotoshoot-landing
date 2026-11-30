@@ -32,6 +32,16 @@
     }
   },
   "presets": {
+    "preview": {
+      "photo": "写真",
+      "gif": "GIF",
+      "video": "動画",
+      "photos": "入力写真{count, number}枚",
+      "photoRange": "入力写真{min, number}〜{max, number}枚",
+      "duration": "{seconds, number}秒",
+      "credits": "{count, number}クレジット",
+      "exampleInput": "元の写真"
+    },
     "loadMore": "もっと見る",
     "loading": "読み込み中…",
     "loadError": "プリセットを読み込めませんでした。もう一度お試しください。",

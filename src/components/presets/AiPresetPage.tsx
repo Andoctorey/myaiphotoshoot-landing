@@ -2,6 +2,7 @@ import { PresetExperimentProvider, PresetExperimentImage, PresetExperimentLink }
 import Image from 'next/image';
 import Link from 'next/link';
 import PresetAppLinks from './PresetAppLinks';
+import { PresetExampleInput, PresetFacts } from './PresetPreviewDetails';
 import { WebIcon } from '@/components/ui/PlatformIcons';
 import { getTranslations } from 'next-intl/server';
 import { buildPresetAppUrl, buildPresetDescription } from '@/lib/ai-presets';
@@ -31,6 +32,8 @@ export default async function AiPresetPage({ locale, preset }: Props) {
   const imageAlt = preset.featured_graphics_alt?.trim() || t('imageAlt', { name: preset.name });
   const photoPreset = isPhotoPreset(preset);
   const videoPreview = preset.output_type === 'video' ? preset.video_preview_url : null;
+  const exampleInput = (preset.output_type === 'video' ? videoPreview : preset.featured_graphics)
+    ? preset.featured_example_input_url : null;
   const mediaSizes = '(min-width: 816px) 768px, (min-width: 640px) calc(100vw - 48px), calc(100vw - 32px)';
   const introParagraphs = splitParagraphs(preset.seo_intro);
   const seoSections = preset.seo_sections ?? [];
@@ -92,7 +95,7 @@ export default async function AiPresetPage({ locale, preset }: Props) {
   };
 
   return (
-    <PresetExperimentProvider key={preset.id} presetId={preset.id} appUrl={appUrl} image={preset.featured_graphics || ''} alt={imageAlt} locale={locale} enabled={photoPreset}>
+    <PresetExperimentProvider key={preset.id} presetId={preset.id} appUrl={appUrl} image={preset.featured_graphics || ''} alt={imageAlt} locale={locale} costCredits={preset.cost_credits} enabled={photoPreset}>
     <div data-preset-test-id={photoPreset ? preset.id : undefined} className="min-h-screen bg-gray-50 dark:bg-gray-950">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       <noscript>
@@ -135,11 +138,17 @@ export default async function AiPresetPage({ locale, preset }: Props) {
               ) : null}
             </div>
 
-            {videoPreview ? (
-              <div className="flex min-h-0 w-full flex-1 justify-center">
+            <div className="flex min-h-0 w-full flex-1 justify-center gap-3 sm:gap-5">
+              {exampleInput && (
+                <PresetExampleInput
+                  src={exampleInput}
+                  resultImage={photoPreset ? preset.featured_graphics ?? undefined : undefined}
+                />
+              )}
+              {videoPreview ? (
                 <video
                   aria-label={preset.name}
-                  className="block h-full w-auto max-w-full rounded-[28px] object-contain outline-offset-4 focus-visible:outline-2 focus-visible:outline-primary"
+                  className="block h-full w-auto min-w-0 max-w-full rounded-[28px] object-contain outline-offset-4 focus-visible:outline-2 focus-visible:outline-primary"
                   poster={preset.featured_graphics ?? undefined}
                   controls
                   muted
@@ -148,32 +157,39 @@ export default async function AiPresetPage({ locale, preset }: Props) {
                 >
                   <source src={videoPreview} type="video/mp4" />
                 </video>
-              </div>
-            ) : (
-              <PresetExperimentLink
-                href={appUrl}
-                aria-label={tryPresetLabel}
-                className="relative block min-h-0 w-full flex-1 rounded-[28px] outline-offset-4 focus-visible:outline-2 focus-visible:outline-primary"
-              >
-                {preset.featured_graphics ? (
-                  !photoPreset ? (
-                    <Image
-                      src={preset.featured_graphics}
-                      alt={imageAlt}
-                      fill
-                      sizes={mediaSizes}
-                      className="object-contain"
-                    />
-                  ) : <PresetExperimentImage fill sizes={mediaSizes} className="object-contain" />
-                ) : (
-                  <div className="absolute inset-0 m-auto flex h-full max-h-64 w-full max-w-64 items-center justify-center rounded-[28px] bg-gray-100 text-6xl font-semibold text-gray-400 dark:bg-gray-900 dark:text-gray-600">
-                    {preset.name.charAt(0).toUpperCase()}
-                  </div>
-                )}
-              </PresetExperimentLink>
-            )}
+              ) : (
+                <PresetExperimentLink
+                  href={appUrl}
+                  aria-label={tryPresetLabel}
+                  className="relative block min-h-0 w-full flex-1 rounded-[28px] outline-offset-4 focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  {preset.featured_graphics ? (
+                    !photoPreset ? (
+                      <Image
+                        src={preset.featured_graphics}
+                        alt={imageAlt}
+                        fill
+                        sizes={mediaSizes}
+                        className="object-contain"
+                      />
+                    ) : <PresetExperimentImage fill sizes={mediaSizes} className="object-contain" />
+                  ) : (
+                    <div className="absolute inset-0 m-auto flex h-full max-h-64 w-full max-w-64 items-center justify-center rounded-[28px] bg-gray-100 text-6xl font-semibold text-gray-400 dark:bg-gray-900 dark:text-gray-600">
+                      {preset.name.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                </PresetExperimentLink>
+              )}
+            </div>
 
             <div className="flex w-full max-w-[420px] shrink-0 flex-col gap-3">
+              <PresetFacts
+                output_type={preset.output_type}
+                min_input_photos={preset.min_input_photos}
+                max_input_photos={preset.max_input_photos}
+                video_duration_seconds={preset.video_duration_seconds}
+                video_resolution={preset.video_resolution}
+              />
               <PresetAppLinks
                 presetId={preset.id}
                 label={t('openInApp')}

@@ -32,6 +32,16 @@
     }
   },
   "presets": {
+    "preview": {
+      "photo": "صورة",
+      "gif": "GIF",
+      "video": "فيديو",
+      "photos": "{count, plural, one {صورة إدخال واحدة} two {صورتا إدخال} few {# صور إدخال} other {# صورة إدخال}}",
+      "photoRange": "{min, number}–{max, number} صور إدخال",
+      "duration": "{seconds, plural, one {ثانية واحدة} two {ثانيتان} few {# ثوانٍ} other {# ثانية}}",
+      "credits": "{count, plural, one {رصيد واحد} two {رصيدان} few {# أرصدة} other {# رصيد}}",
+      "exampleInput": "الصورة الأصلية"
+    },
     "loadMore": "عرض المزيد",
     "loading": "جارٍ التحميل…",
     "loadError": "تعذّر تحميل المزيد من الإعدادات المسبقة. يرجى المحاولة مرة أخرى.",

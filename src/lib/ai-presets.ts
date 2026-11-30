@@ -356,12 +356,12 @@ function deriveCreditCostFromUsd(costUsd: number | null): number | null {
   return normalizeCreditCost(Math.ceil(costUsd / CREDIT_USD_REFERENCE_VALUE));
 }
 
-function normalizeVideoPreviewUrl(value: unknown): string | null {
+function normalizePresetMediaUrl(value: unknown, extension: RegExp): string | null {
   if (typeof value !== 'string') return null;
   const url = URL.parse(value);
   return url?.protocol === 'https:'
     && !url.username && !url.password
-    && url.pathname.toLowerCase().endsWith('.mp4')
+    && extension.test(url.pathname)
     && presetVideoOrigins().includes(url.origin)
     ? url.href : null;
 }
@@ -371,7 +371,8 @@ export function normalizeAiPreset(preset: AiPreset): AiPreset {
   return {
     ...preset,
     output_type: preset.output_type ?? 'photo',
-    video_preview_url: preset.output_type === 'video' ? normalizeVideoPreviewUrl(preset.video_preview_url) : null,
+    video_preview_url: preset.output_type === 'video' ? normalizePresetMediaUrl(preset.video_preview_url, /\.mp4$/i) : null,
+    featured_example_input_url: normalizePresetMediaUrl(preset.featured_example_input_url, /\.(?:jpe?g|png|webp)$/i),
     cost,
     cost_credits: normalizeCreditCost(preset.cost_credits)
       ?? deriveCreditCostFromUsd(cost),

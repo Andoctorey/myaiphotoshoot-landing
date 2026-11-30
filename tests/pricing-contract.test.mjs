@@ -38,6 +38,7 @@ async function readProjectFile(relativePath) {
  *   'src/lib/ai-presets.ts': typeof import('../src/lib/ai-presets'),
  *   'src/types/ai-preset.ts': typeof import('../src/types/ai-preset'),
  *   'src/components/presets/AiPresetPage.tsx': typeof import('../src/components/presets/AiPresetPage'),
+ *   'src/components/presets/PresetPreviewDetails.tsx': typeof import('../src/components/presets/PresetPreviewDetails'),
  *   'src/lib/ai-masks.ts': typeof import('../src/lib/ai-masks'),
  *   'src/components/features/PricingOfferList.tsx': typeof import('../src/components/features/PricingOfferList')
  * }} TestModules
@@ -985,6 +986,12 @@ test('motion preset details render the GIF or a poster-backed player and retain 
   });
   process.env.BUNNY_SYSTEM_IMAGES_CDN_URL = 'https://media.example.test/assets/';
   const aiPresets = await loadPresetCatalogApi(() => { throw new Error('Unexpected RPC'); });
+  const messages = JSON.parse(await readProjectFile('messages/en/index.json'));
+  const { PresetFacts, PresetExampleInput } = await loadTypeScriptModule('src/components/presets/PresetPreviewDetails.tsx', {
+    'next-intl': { useTranslations: (namespace) => createTranslator({ locale: 'en', messages, namespace }) },
+    'next/image': { default: ({ src, alt }) => createElement('img', { src, alt }) },
+    './PresetExperiment': { usePresetExperiment: () => ({ resolved: true, costCredits: 22, image: 'https://system-images.b-cdn.net/variant.jpg' }) },
+  });
   const { default: PresetPage } = await loadTypeScriptModule('src/components/presets/AiPresetPage.tsx', {
     '@/types/ai-preset': await loadTypeScriptModule('src/types/ai-preset.ts'),
     '@/lib/ai-presets': aiPresets,
@@ -995,6 +1002,7 @@ test('motion preset details render the GIF or a poster-backed player and retain 
     'next/link': { default: ({ children, ...props }) => createElement('a', props, children) },
     'next/image': { default: ({ src, alt }) => createElement('img', { src, alt }) },
     './PresetAppLinks': { default: () => null },
+    './PresetPreviewDetails': { PresetFacts, PresetExampleInput },
     './PresetExperiment': {
       PresetExperimentProvider: ({ children, enabled }) => {
         assert.equal(enabled, false);
@@ -1006,16 +1014,23 @@ test('motion preset details render the GIF or a poster-backed player and retain 
   });
   const videoUrl = 'https://system-images.b-cdn.net/portrait.mp4';
   const poster = 'https://system-images.b-cdn.net/portrait.jpg';
+  const inputUrl = 'https://system-images.b-cdn.net/original.webp';
   const gifUrl = 'https://system-images.b-cdn.net/animation.gif';
   const videoPreset = aiPresets.normalizeAiPreset({
     id: 'video', slug: 'living-portrait', name: 'Living Portrait', output_type: 'video',
     featured_graphics: poster, video_preview_url: videoUrl,
+    featured_example_input_url: inputUrl, video_duration_seconds: 8, video_resolution: '768p', cost_credits: 22,
   });
   const video = renderToStaticMarkup(await PresetPage({ locale: 'en', preset: videoPreset }));
   assert.match(video, /<video[^>]*poster="https:\/\/system-images\.b-cdn\.net\/portrait\.jpg"[^>]*controls=""[^>]*preload="none"/);
   assert.match(video, /<source src="https:\/\/system-images\.b-cdn\.net\/portrait\.mp4" type="video\/mp4"/);
   assert.doesNotMatch(video, /<video[^>]*autoplay|data-preset-test-id/);
   assert.match(video, /href="https:\/\/app\.myaiphotoshoot\.com\/#preset\/living-portrait"/);
+  assert.match(video, /original\.webp/);
+  assert.match(video, /Example input/);
+  assert.match(video, /1 input photo.*8 sec.*768p.*22 credits/);
+  assert.equal(aiPresets.normalizeAiPreset({ ...videoPreset, featured_example_input_url: 'https://other.example/input.webp' }).featured_example_input_url, null);
+  assert.equal(renderToStaticMarkup(createElement(PresetExampleInput, { src: inputUrl, resultImage: poster })), '');
   assert.equal(aiPresets.normalizeAiPreset({ ...videoPreset, video_preview_url: 'https://other.example/portrait.mp4' }).video_preview_url, null);
   const customVideo = aiPresets.normalizeAiPreset({
     ...videoPreset,
@@ -1032,6 +1047,7 @@ test('motion preset details render the GIF or a poster-backed player and retain 
   const gif = renderToStaticMarkup(await PresetPage({ locale: 'en', preset: gifPreset }));
   assert.match(gif, /<img[^>]*src="https:\/\/system-images\.b-cdn\.net\/animation\.gif"/);
   assert.doesNotMatch(gif, /<video|data-preset-test-id/);
+  assert.doesNotMatch(gif, /Example input|8 sec|768p/);
 });
 
 test('preset list failures retain diagnostics in lenient fallbacks and causes in strict mode', async (t) => {
