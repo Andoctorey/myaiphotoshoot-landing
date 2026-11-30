@@ -15,7 +15,6 @@ deploy proxy: `worker/`; export processing/checks: `scripts/`, `tests/`.
 - Browser, emulator, simulator, and device UI checks require an explicit request. Diagnose UX issues
   with targeted logs and user reproduction.
 - Run Gradle build, check, or test commands only when explicitly requested.
-- After file changes, include one short commit-message suggestion in the final response.
 
 ## Engineering
 
