@@ -1,11 +1,10 @@
 # Per-page script hashes are injected into exported HTML by scripts/apply-csp.js.
+# Keep default HTML caching short so SEO fixes and removed alias pages age out quickly.
 /*
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Content-Security-Policy: object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests;
-# Default HTML caching. Keep this short so SEO fixes and removed alias pages age out quickly.
-/*
   Cache-Control: public, no-transform, s-maxage=3600, max-age=300, stale-while-revalidate=60
 
 /sitemap.xml

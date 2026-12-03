@@ -65,10 +65,19 @@ test('rejects non-HTTPS API URLs', () => {
   );
 });
 
-test('static responses prevent post-build script injection', () => {
+test('static HTML is protected while the sitemap can be compressed', () => {
   const headers = fs.readFileSync(path.join(__dirname, '../public/_headers'), 'utf8');
+  const rules = headers.split(/\n(?=\S)/);
+  const defaults = rules.filter(rule => rule.startsWith('/*\n'));
 
-  assert.match(headers, /\/\*\n {2}Cache-Control: [^\n]*\bno-transform\b/);
+  assert.equal(defaults.length, 1);
+  assert.match(defaults[0], /^ {2}X-Frame-Options: DENY$/m);
+  assert.match(defaults[0], /^ {2}Content-Security-Policy: [^\n]*frame-ancestors 'none'/m);
+  assert.match(defaults[0], /^ {2}Cache-Control: [^\n]*\bno-transform\b/m);
+
+  const sitemap = rules.find(rule => rule.startsWith('/sitemap.xml\n')) ?? '';
+  assert.match(sitemap, /^ {2}! Cache-Control\n {2}Cache-Control: /m);
+  assert.doesNotMatch(sitemap, /\bno-transform\b/);
 });
 
 test('processes exported HTML across workers and reports aggregate progress', async () => {
