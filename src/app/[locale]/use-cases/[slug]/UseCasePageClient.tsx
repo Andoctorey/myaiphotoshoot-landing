@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 import PhotoCard from '@/components/features/PhotoCard';
 import FAQSchema from '@/components/blog/FAQSchema';
 import { useAttributedUrl } from '@/hooks/usePlatformAppLink';
-import { useUseCase } from '@/hooks/useUseCase';
 import { useTranslations } from '@/lib/utils';
 import type { UseCase } from '@/types/usecase';
 import { withCdnWidth } from '@/lib/image';
@@ -20,7 +19,7 @@ import { trackEventAndNavigate } from '@/lib/analytics';
 interface Props {
   slug: string;
   locale: string;
-  initialUseCase?: UseCase;
+  useCase: UseCase;
 }
 
 const RETIRED_PRICE_PATTERN = /\$(?:2\.99|4\.99|5\.99|9\.99|0\.03|0\.09|0\.19|0\.29)(?!\d)|(?:2,99|4,99|5,99|9,99|0,03|0,09|0,19|0,29)\s*\$/i;
@@ -52,8 +51,7 @@ function cleanUseCaseTitle(value: string): string {
     .trim();
 }
 
-export default function UseCasePageClient({ slug, locale, initialUseCase }: Props) {
-  const { useCase, isLoading } = useUseCase({ slug, locale, fallbackData: initialUseCase });
+export default function UseCasePageClient({ slug, locale, useCase }: Props) {
   const tUseCase = useTranslations('useCase');
   const tNav = useTranslations('navigation');
   const tDownload = useTranslations('download');
@@ -65,7 +63,7 @@ export default function UseCasePageClient({ slug, locale, initialUseCase }: Prop
   // Hooks must be declared unconditionally at the top of the component
   const textRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [, setRowHeights] = useState<number[]>([]);
-  const sectionsLength = ((useCase?.sections || useCase?.translations?.[locale]?.sections || []) as Array<{ heading: string; body: string[] }>).
+  const sectionsLength = ((useCase.sections || useCase.translations?.[locale]?.sections || []) as Array<{ heading: string; body: string[] }>).
     filter(s => s.heading !== 'How It Works').length;
   useEffect(() => {
     const observers: ResizeObserver[] = [];
@@ -85,20 +83,6 @@ export default function UseCasePageClient({ slug, locale, initialUseCase }: Prop
     });
     return () => observers.forEach(o => o.disconnect());
   }, [sectionsLength]);
-
-  if (isLoading && !useCase) {
-    return (
-      <div className="max-w-4xl mx-auto px-4 py-12">
-        <div className="animate-pulse">{tUseCase('loading')}</div>
-      </div>
-    );
-  }
-
-  if (!useCase) {
-    return (
-      <div className="max-w-4xl mx-auto px-4 py-12">{tUseCase('notFound')}</div>
-    );
-  }
 
   const t = useCase.translations?.[locale] || useCase.translations?.['en'];
   const rawTitle = useCase.title || t?.title || useCase.slug || 'Use case';

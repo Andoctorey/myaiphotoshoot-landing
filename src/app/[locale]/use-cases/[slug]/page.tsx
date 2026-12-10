@@ -28,7 +28,7 @@ export async function generateStaticParams() {
 
 export default async function UseCasePage({ params }: PageProps) {
   const { slug, locale } = await params;
-  const initialUseCase = await fetchUseCase(slug, locale);
-  if (!initialUseCase) notFound();
-  return <UseCasePageClient slug={slug} locale={locale} initialUseCase={initialUseCase} />;
+  const useCase = await fetchUseCase(slug, locale);
+  if (!useCase) notFound();
+  return <UseCasePageClient slug={slug} locale={locale} useCase={useCase} />;
 }
