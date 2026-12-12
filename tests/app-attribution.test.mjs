@@ -17,6 +17,10 @@ const handoffCompiled = ts.transpileModule(handoffSource, {
 const appLinksSource = await readFile(new URL('../src/lib/app-links.ts', import.meta.url), { encoding: 'utf8' });
 const appLinks = vm.createContext({ exports: {}, URL, URLSearchParams });
 vm.runInContext(ts.transpileModule(appLinksSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, appLinks);
+const homepageAnalyticsSource = await readFile(new URL('../src/lib/homepage-analytics.ts', import.meta.url), { encoding: 'utf8' });
+const homepageAnalyticsCompiled = ts.transpileModule(homepageAnalyticsSource, {
+  compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
+}).outputText;
 
 function memoryStorage() {
   const storage = new Map();
@@ -253,6 +257,7 @@ test('the consent banner updates the loaded tag before handoff listeners handle 
   };
   const buttons = new Map();
   const consentAtNotification = [];
+  const homepageAnalyticsConsent = [];
   app.window.addEventListener('consent-choice-changed', () => consentAtNotification.push(granted));
   const render = (type, props) => {
     if (type === 'button') buttons.set(props.children, props.onClick);
@@ -261,7 +266,9 @@ test('the consent banner updates the loaded tag before handoff listeners handle 
   const ConsentBanner = await loadComponent('ConsentBanner', app, document, {
     react: {useState: () => [true, () => {}], useEffect: () => {}},
     'react/jsx-runtime': {jsx: render, jsxs: render},
+    'next/navigation': {usePathname: () => '/'},
     '@/lib/analytics': app,
+    '@/lib/homepage-analytics': { updateHomepageAnalyticsConsent: choice => homepageAnalyticsConsent.push(choice) },
   });
   ConsentBanner();
   const handoffReady = once(app.window, app.LANDING_HANDOFF_UPDATED);
@@ -273,7 +280,79 @@ test('the consent banner updates the loaded tag before handoff listeners handle 
   assert.match(accepted.searchParams.get('ga_handoff') ?? '', /^1~12345678\.87654321~/);
   buttons.get('Reject optional')();
   assert.deepEqual(consentAtNotification, [true, false], 'Rejection must reach the tag before listeners clear the handoff');
+  assert.deepEqual(homepageAnalyticsConsent, ['accepted', 'rejected']);
   assert.equal(new URL(app.withCurrentAttribution(accepted.href)).searchParams.has('ga_handoff'), false);
+});
+
+function homepageAnalytics(t, url) {
+  const dom = new JSDOM('', { url });
+  t.after(() => dom.window.close());
+  const { window } = dom;
+  window.performance.getEntriesByType = () => [{ name: url }];
+  const context = vm.createContext({ window, document: window.document, URL, exports: {} });
+  vm.runInContext(homepageAnalyticsCompiled, context);
+  return {
+    window,
+    updateConsent: context.exports.updateHomepageAnalyticsConsent,
+    stop: context.exports.stopHomepageAnalytics,
+  };
+}
+
+test('the Cloudflare beacon stays off before consent and on a rejected homepage', (t) => {
+  const { window, updateConsent } = homepageAnalytics(t, 'https://myaiphotoshoot.com/');
+  assert.equal(window.document.scripts.length, 0);
+
+  window.localStorage.setItem('consent_choice', 'rejected');
+  updateConsent('rejected');
+  // A late decision from the country lookup cannot override a newer rejection.
+  updateConsent('outside-consent-region');
+  assert.equal(window.document.scripts.length, 0);
+  assert.equal(window.__cfBeacon, undefined);
+});
+
+test('the beacon stops reporting when the visitor leaves the homepage document for Presets', (t) => {
+  const { window, updateConsent, stop } = homepageAnalytics(t, 'https://myaiphotoshoot.com/?utm_source=test');
+  updateConsent('outside-consent-region');
+  updateConsent('outside-consent-region');
+  assert.equal(window.document.scripts.length, 1);
+  assert.equal(window.document.scripts[0].type, 'module');
+  assert.equal(window.document.scripts[0].src, 'https://static.cloudflareinsights.com/beacon.min.js');
+  assert.equal(window.__cfBeacon.spa, false);
+
+  window.history.pushState({}, '', '/presets/');
+  assert.equal(window.__cfBeacon, undefined, 'a report during the route transition must already be blocked');
+  stop();
+  window.history.pushState({}, '', '/');
+  assert.equal(window.__cfBeacon, undefined, 'going back must not report timings from the shared document');
+});
+
+test('the beacon stops reporting after rejection in another tab', (t) => {
+  const { window, updateConsent } = homepageAnalytics(t, 'https://myaiphotoshoot.com/');
+  updateConsent('outside-consent-region');
+  assert.ok(window.__cfBeacon);
+  window.localStorage.setItem('consent_choice', 'rejected');
+  assert.equal(window.__cfBeacon, undefined);
+});
+
+test('clearing required acceptance disables delayed homepage reports', (t) => {
+  const { window, updateConsent } = homepageAnalytics(t, 'https://myaiphotoshoot.com/');
+  window.localStorage.setItem('consent_choice', 'accepted');
+  updateConsent('accepted');
+  assert.ok(window.__cfBeacon);
+
+  window.localStorage.removeItem('consent_choice');
+  assert.equal(window.__cfBeacon, undefined);
+});
+
+test('the beacon only starts in a document originally loaded at the canonical homepage', (t) => {
+  for (const url of ['https://myaiphotoshoot.com/presets/', 'https://myaiphotoshoot.com/fr/',
+    'https://myaiphotoshoot-landing2.pages.dev/']) {
+    const { window, updateConsent } = homepageAnalytics(t, url);
+    updateConsent('outside-consent-region');
+    window.history.pushState({}, '', '/');
+    updateConsent('outside-consent-region');
+    assert.equal(window.document.scripts.length, 0, url);
+  }
 });
 
 test('consent revocation during identity loading cannot publish a late handoff', async () => {

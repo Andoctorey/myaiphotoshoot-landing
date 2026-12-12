@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { type ConsentChoice, updateGoogleConsent } from '@/lib/analytics';
+import { stopHomepageAnalytics, updateHomepageAnalyticsConsent } from '@/lib/homepage-analytics';
 
 const EEA_COUNTRIES = new Set([
   'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'EL', 'GR',
@@ -14,8 +16,13 @@ function rememberPresetTestConsent(choice: ConsentChoice) {
 }
 
 export default function ConsentBanner() {
+  const pathname = usePathname();
   const [show, setShow] = useState(false);
   const [isEEA, setIsEEA] = useState(false);
+
+  useEffect(() => {
+    if (pathname !== '/') stopHomepageAnalytics();
+  }, [pathname]);
 
   useEffect(() => {
     let stored: string | null = null;
@@ -24,6 +31,7 @@ export default function ConsentBanner() {
     } catch {}
     if (stored === 'accepted' || stored === 'rejected') {
       rememberPresetTestConsent(stored);
+      updateHomepageAnalyticsConsent(stored);
       return;
     }
 
@@ -81,6 +89,7 @@ export default function ConsentBanner() {
           setShow(inEEA);
           if (!inEEA) {
             window.__enableTikTokPixel?.();
+            updateHomepageAnalyticsConsent('outside-consent-region');
           }
         })
         .catch(() => {
@@ -101,6 +110,7 @@ export default function ConsentBanner() {
     rememberPresetTestConsent(choice);
     // Queue consent first so the handoff listener requests IDs under the new choice.
     updateGoogleConsent(choice);
+    updateHomepageAnalyticsConsent(choice);
     window.dispatchEvent(new Event('consent-choice-changed'));
     if (choice === 'accepted') {
       window.__grantTikTokConsent?.(true);
