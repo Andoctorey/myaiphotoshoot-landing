@@ -7,6 +7,13 @@
   Content-Security-Policy: object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests;
   Cache-Control: public, no-transform, s-maxage=3600, max-age=300, stale-while-revalidate=60
 
+https://myaiphotoshoot.com/
+  Vary: Accept-Encoding
+
+/landing-homepage.html.gz
+  Content-Type: application/gzip
+  X-Robots-Tag: noindex
+
 /sitemap.xml
   ! Cache-Control
   Cache-Control: public, s-maxage=3600, max-age=300, stale-while-revalidate=60

@@ -40,6 +40,8 @@ export function presetPreviewMarkup(assignments, requestedIds = Object.keys(assi
 
 export async function onRequest(context) {
   const { request, env } = context;
+  // The homepage enters Functions for compression only.
+  if (new URL(request.url).pathname === '/') return context.next();
   const redirect = redirectLegacyPresetRequest(request);
   if (redirect) return redirect;
   const response = await context.next();
