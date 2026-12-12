@@ -31,6 +31,8 @@ export async function onRequest({ request, env, next }) {
       headers.set('content-type', 'text/html; charset=utf-8');
       headers.set('vary', 'Accept-Encoding');
       headers.delete('x-robots-tag');
+      // The homepage's static _headers rule does not match the compressed asset.
+      headers.append('link', '</images/hero-ai-portrait-triptych.webp>; rel=preload; as=image');
       if (asset.status === 200) headers.set('content-encoding', 'gzip');
       // The build already compressed the body, so Workers must send these bytes as-is.
       return new Response(asset.body, { status: asset.status, headers, encodeBody: 'manual' });

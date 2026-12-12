@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
+import { JSDOM } from 'jsdom';
 import { onRequest } from '../functions/index.js';
 import { scriptHashes } from '../scripts/apply-csp.js';
 
@@ -31,4 +32,25 @@ test('the homepage falls back when the visitor rejects gzip despite Cloudflare o
   const fallback = new Response('identity');
   const response = await onRequest({ request, next: () => fallback });
   assert.equal(response, fallback);
+});
+
+test('both homepage responses preload the hero image referenced by the export', async (t) => {
+  const [html, headers] = await Promise.all([
+    readFile(new URL('../out/index.html', import.meta.url), 'utf8'),
+    readFile(new URL('../out/_headers', import.meta.url), 'utf8'),
+  ]);
+  const { window } = new JSDOM(html);
+  t.after(() => window.close());
+  const hero = window.document.head.querySelector('link[rel="preload"][as="image"][fetchpriority="high"]')?.getAttribute('href');
+  assert.ok(hero);
+  const preload = `<${hero}>; rel=preload; as=image`;
+  const homepageHeaders = headers.split(/\n(?=\S)/).find((rule) => rule.startsWith('https://myaiphotoshoot.com/\n'));
+  assert.ok(homepageHeaders?.split('\n').includes(`  Link: ${preload}`));
+
+  const request = new Request('https://myaiphotoshoot.com/', { headers: { 'accept-encoding': 'gzip' } });
+  const response = await onRequest({
+    request,
+    env: { ASSETS: { fetch: () => new Response('compressed', { headers: { 'content-type': 'application/gzip' } }) } },
+  });
+  assert.equal(response.headers.get('link'), preload);
 });

@@ -9,6 +9,7 @@
 
 https://myaiphotoshoot.com/
   Vary: Accept-Encoding
+  Link: </images/hero-ai-portrait-triptych.webp>; rel=preload; as=image
 
 /landing-homepage.html.gz
   Content-Type: application/gzip
