@@ -13,32 +13,36 @@
 
 /image-sitemap.xml
   Content-Type: application/xml; charset=utf-8
+  ! Cache-Control
   Cache-Control: public, s-maxage=86400, max-age=300
 
 /robots.txt
+  ! Cache-Control
   Cache-Control: public, s-maxage=3600, max-age=300, stale-while-revalidate=60
 
-# Preserve more aggressive caching for specific assets below
-
-# Next.js fingerprints build assets, so they can be cached across repeat visits.
-/_next/static/*
-  Cache-Control: public, max-age=31536000, immutable
-
-# Cache images for 1 month
+# Pages appends headers from matching rules. Detach the inherited cache policy before setting a new one.
 /images/*
+  ! Cache-Control
   Cache-Control: public, max-age=2592000
 /*.jpg
+  ! Cache-Control
   Cache-Control: public, max-age=2592000
 /*.png
+  ! Cache-Control
   Cache-Control: public, max-age=2592000
-
-# Cache SVGs
 /*.svg
+  ! Cache-Control
   Cache-Control: public, max-age=2592000, immutable
+
+# Fingerprinted assets take precedence over rules that match by file extension.
+/_next/static/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
 
 # Cache fonts if you have any
 /fonts/*
-  Cache-Control: public, max-age=31536000, immutable 
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
 
 # Prevent indexing of legacy static legal file; prefer localized legal route
 /legal.html
@@ -48,6 +52,7 @@
 # Static deployment snapshot used for preset sorting and pagination
 /preset-catalog/*
   Content-Type: application/json; charset=utf-8
+  ! Cache-Control
   Cache-Control: public, s-maxage=3600, max-age=300, stale-while-revalidate=60
   X-Robots-Tag: noindex, follow
 
@@ -78,7 +83,9 @@
 # Serve well-known association files with correct content types
 /.well-known/assetlinks.json
   Content-Type: application/json; charset=utf-8
+  ! Cache-Control
   Cache-Control: public, max-age=300
 /.well-known/apple-app-site-association
   Content-Type: application/json; charset=utf-8
+  ! Cache-Control
   Cache-Control: public, max-age=300

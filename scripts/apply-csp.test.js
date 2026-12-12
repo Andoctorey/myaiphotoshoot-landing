@@ -80,6 +80,24 @@ test('static HTML is protected while the sitemap can be compressed', () => {
   assert.doesNotMatch(sitemap, /\bno-transform\b/);
 });
 
+test('specific Landing cache policies replace the default and fingerprinted assets win over extensions', () => {
+  const headers = fs.readFileSync(path.join(__dirname, '../public/_headers'), 'utf8');
+  const rules = headers.split(/\n(?=\S)/);
+  for (const rule of rules) {
+    const [pattern] = rule.split('\n', 1);
+    if (pattern.startsWith('/') && pattern !== '/*' && /^ {2}Cache-Control:/m.test(rule)) {
+      assert.match(rule, /^ {2}! Cache-Control\n {2}Cache-Control: /m, pattern);
+    }
+  }
+
+  const fingerprinted = rules.findIndex(rule => rule.startsWith('/_next/static/*\n'));
+  for (const extension of ['jpg', 'png', 'svg']) {
+    const byExtension = rules.findIndex(rule => rule.startsWith(`/*.${extension}\n`));
+    assert.ok(byExtension >= 0 && fingerprinted > byExtension, `Fingerprint policy must follow *.${extension}`);
+  }
+  assert.match(rules[fingerprinted], /^ {2}Cache-Control: public, max-age=31536000, immutable$/m);
+});
+
 test('processes exported HTML across workers and reports aggregate progress', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'apply-csp-test-'));
   const filePaths = Array.from({ length: 6 }, (_value, index) => {
